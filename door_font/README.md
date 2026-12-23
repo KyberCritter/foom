@@ -6,6 +6,77 @@ shaping; it does not select frames from a recorded transcript. Each typed
 command is processed by OpenType GSUB in order. The visible result is a
 schematic door slab and, while waiting at the top, a shrinking timer bar.
 
+## Composed fixed-camera viewport
+
+`projected.py` builds a separate font that retains that schematic and appends
+the sector-aware 32-column viewport from the read-only `view_font/` projector.
+It uses the same `^`, `u` and `.` text and `calt` feature. Build and test it
+from the repository root:
+
+```sh
+python3 door_font/projected.py /absolute/temporary/path/door-view.ttf
+python3 door_font/test_projected.py
+```
+
+The builder compiles the native oracle in a temporary directory and obtains
+its fixed camera from tick 238 of the real HMP route, immediately before the
+first use. On the documented WAD this is raw 16.16 position
+`(98059589, -165681567)`, angle `2.109375` degrees and subsector 3, in sector
+3. Thirty of the 32 camera rays encounter door line 151 in the simplified
+projector. The test confirms that the center ray classifies the actual line as
+closed at the closed height and as a portal at the open height. This camera is
+**fixed** for the entire font, even though the real player moves after tic
+238. Use still abstracts an already-successful activation; there is no use
+raycast, player movement, collision or obstruction in the font.
+
+The font computes the door state from the text, not from stored frames. A
+separate GSUB stage maps the final live state to an intermediate **height**
+glyph, broadcasts it to 32 `(height, column)` selector glyphs, and substitutes
+each selector with a reusable column outline. The height alone selects
+geometry: direction, hold timer and input history do not select a frame.
+`projection.height_to_columns(world, position, angle, heights)` is the
+build-time projection interface; `HeightProjection.feature_lines()` defines
+the corresponding height-to-selector-to-column GSUB interface. Heights are
+enumerated in increasing order as `height_0`, `height_1`, etc.; these glyphs
+are internal, not user-typed characters. On the supplied inputs, 35 height
+values produce 1,120 selectors mapped to 366 reused shapes. This interface is
+intended for later composition, but this font has only one camera: varying
+position or heading still requires a new projection/build and is not computed
+from movement.
+
+The low opening begins below this nearby camera's visible window. Consequently
+`^`, `^u`, and `^u...` legitimately have identical **viewport columns**,
+although their GSUB door heights and schematic states differ. By opening tick
+20, 23 viewport columns differ from the closed view. Hold and reversal are
+driven by the same door machine; equal heights at different times reuse the
+same projected shapes.
+
+The current test output is:
+
+```text
+PASS: reproducible projected build; 440 original schematic outlines and metrics preserved
+PASS: 6 native sequences, 1125 prefixes, 36000 positioned columns; line 151 visible in 30 columns
+PASS: ^ vs ^u... columns identical (occluded); opening tick 20 changes 23 columns; 35 height values, 366 reused shapes
+PASS: CoreText matches HarfBuzz glyph IDs and x positions for 56 prefixes
+```
+
+For every prefix of six real oracle sequences, the test compares the computed
+door height against native sector-4 ceiling height and each shaped column
+against `view_font/sector.py` projected at that height. It also checks each
+column's horizontal position and advance, and compares CoreText and HarfBuzz
+glyph IDs and positions for 56 selected prefixes. The projection expectation
+uses the same projector as the builder; it is **not** an independent native
+DOOM pixel comparison. CoreText is exercised through an API, not a GUI or
+ordinary editor. The schematic outlines and metrics are checked against the
+standalone build. Both fonts are temporary.
+
+The viewport inherits `view_font/README.md`'s limitations: simplified portal
+clipping and fixed eye height, no engine renderer comparison, textures,
+sprites, moving actors, exact fixed-point projection, floor/ceiling rendering
+or full visibility guarantees. Its COLRv0 backgrounds need a color-capable
+renderer; the monochrome fallback shows wall silhouettes. No ordinary editor
+or cross-run layout behavior has been tested.
+
 ## Build and try
 
 Use Python with `fonttools` and `uharfbuzz` installed (for example in a

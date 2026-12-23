@@ -112,7 +112,12 @@ closing, and reversal during shaping. Six typed sequences provided 1,125
 prefix comparisons with the native engine; every ceiling height matched.
 CoreText matched HarfBuzz on six sequences. `u` represents a successful use
 at the correct location, and the font does not check range, collision, or
-obstruction. The door is separate from the movement viewport.
+obstruction. A composed font projects the computed door height into a
+32-column view from the native route's pre-use camera. Six replays verified
+36,000 positioned columns, and 56 selected prefixes matched in CoreText
+and HarfBuzz. Opening tick 20 changes 23 columns. The camera is fixed, and
+the projected columns were checked against the simplified projector rather
+than original DOOM pixels.
 
 ## Pistol timing
 

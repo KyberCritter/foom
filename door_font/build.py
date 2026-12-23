@@ -41,7 +41,7 @@ def glyph(command, state=None, params=None):
     return pen.glyph()
 
 
-def build(output):
+def build(output, projection=None):
     p = parameters()
     ordered = states(p)
     numbers = {state: i for i, state in enumerate(ordered)}
@@ -54,6 +54,8 @@ def build(output):
     for name, state in zip(state_names, ordered):
         glyphs[name] = glyph('u' if state[3] else '.', state, p)
     metrics = {name: (1000 if name == 'seed' or name.startswith('st') else 300, 0) for name in allnames}
+    if projection is not None:
+        projection.add_glyphs(allnames, glyphs, metrics)
     fb = FontBuilder(1000, isTTF=True)
     fb.setupGlyphOrder(allnames)
     fb.setupCharacterMap({ord('^'): 'seed', ord('u'): 'raw_u', ord('.'): 'raw_dot'})
@@ -95,9 +97,15 @@ def build(output):
               "  sub seed' lookup HideSeed @allstates;",
               "  sub @dots' lookup HideDot @allstates;",
               "  sub @uses' lookup HideUse @allstates;",
-              '} Finalize;',
-              'feature calt { lookup Step; lookup Finalize; } calt;']
+              '} Finalize;']
+    if projection is not None:
+        lines.extend(projection.feature_lines(state_names, ordered, start(p)))
+    lines.append('feature calt { lookup Step; lookup Finalize;' +
+                 (' lookup HeightState; lookup BroadcastHeight; lookup ProjectColumn;' if projection else '') +
+                 ' } calt;')
     addOpenTypeFeaturesFromString(fb.font, '\n'.join(lines))
+    if projection is not None:
+        projection.add_color(fb.font)
     fb.font.recalcTimestamp = False
     fb.font['head'].created = 3406620153
     fb.font['head'].modified = 3406620153
