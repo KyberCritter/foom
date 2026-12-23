@@ -1,5 +1,85 @@
 # E1M1 column viewport probe
 
+## Integrated movement and viewport
+
+`integrated.py` builds a **single font** that shapes ordinary text such as
+`^w..` into the viewport. With ligatures enabled, `^` seeds the player-one
+spawn and up to four following characters from `w`, `s`, `.`, and `f` drive
+the bounded movement graph from `motion_font/model.py`. The resulting numeric
+position selects the view in the same GSUB pipeline; no runtime script,
+encoded viewport text, or custom renderer is involved. The example
+`^w` versus `^w..` includes movement from momentum on the two idle ticks.
+`f` is an idle movement tick here, **not firing**. The spawn heading stays
+fixed; there is no turning.
+
+The four transition lookups operate on full `(x, y, momx, momy)` states. Only
+after the last applicable transition, GSUB maps each state to its exact
+16.16 `(x, y)` coordinate, discarding momentum for drawing. A multiple
+substitution expands that coordinate to 32 `(coordinate, column)` selector
+glyphs, and a final lookup maps each selector to a reusable outline. Thus
+neither the viewport glyphs nor the geometry lookup are keyed by complete
+transcripts or complete movement states. The generated font for the supplied
+data has 121 layer states, 81 coordinates, 2,592 selectors and 58 reused
+column outlines. The view uses one-font-unit edge quantization, not the static
+probe's coarser eight-unit quantization.
+
+For this bounded experiment only: shape `^` followed by zero to four of
+those commands, with `liga` enabled. A fifth command is not simulated and
+remains as a small visible marker after the viewport; invalid input, missing
+seed, line wrapping, reshaping across editor runs, cursor placement and edits
+within text are not solved. The viewport cannot establish gameplay, collision,
+actors, doors, firing, variable heading or longer replay. Its deliberately
+approximate one-sided-wall geometry has the same caveats described below.
+Neither distributing the font derived from the WAD nor movement-table data
+has been cleared.
+
+Build and run from the repository root, with `fonttools`, `uharfbuzz`, the
+local `DOOM1.WAD`, the local Doom source, a C compiler, and macOS Swift for
+CoreText tests:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 view_font/integrated.py "$TMPDIR/e1m1-integrated.ttf"
+MOTION_ORACLE=oracle/run PYTHONDONTWRITEBYTECODE=1 python3 -u view_font/test_integrated.py
+```
+
+Observed with fontTools 4.69.1 and uharfbuzz 0.57.0 on macOS:
+
+```text
+ticks=4 graph_states=121 coordinates=81 selectors=2592 outlines=58 bytes=66148
+independent ray distance checks=2592 mismatches=0
+HarfBuzz prefixes=341 exact_columns=10912 mismatches=0 fresh_reshape_mismatches=0
+^w vs ^w.. changed_columns=11
+fifth_tick=unconsumed visible_command_marker
+CoreText prefixes=341 exact_columns=10912 mismatches=0
+engine_oracle transcripts=8 prefix_checks=34 state_mismatches=0 column_mismatches=0
+CoreText bitmap ^w_nontransparent=131072 ^w.._nontransparent=131072 differing_pixels=1920 ^w.._colors=5
+```
+
+The test shapes all 341 bounded prefixes afresh and compares every output
+glyph against the corresponding coordinate's columns, including exact
+HarfBuzz/CoreText agreement. It independently checks ray distances at all
+81 coordinates using the separate implicit-line implementation; as with the
+static probe, both checks use the same parsed walls and do not validate Doom's
+visibility, sector interpretation, wall heights or projection. The oracle
+executes the original engine for eight representative transcripts and checks
+all 34 prefixes' position and momentum, then checks the shaped columns
+against the engine's reported coordinates. It does not compare rendered
+pixels against the engine.
+
+The bitmap test uses CoreText and CoreGraphics with a 512-point font in an
+offscreen RGBA context, without opening an editor or changing app settings.
+It counts nontransparent pixels, distinct nontransparent RGBA values and
+pixels differing between the two inputs; antialiasing contributes to the
+color count. It demonstrates nonblank, state-dependent rasterization on that
+system, not editor compatibility or an independent geometry/color oracle.
+Without `MOTION_ORACLE`, that part of the test reports a skip. Non-macOS
+systems skip the CoreText checks. The integrated font reads the existing MIT
+movement model and the original id Software fine-angle table; the latter and
+underlying movement behavior retain their upstream GPLv2 attribution and
+license as documented in `motion_font/README.md`. The WAD is separate.
+
+## Earlier static viewport probe
+
 This source-only experiment generates a font which assembles a 32-column,
 first-person **static** view using standard `liga` GSUB. It does not implement
 movement, ticks, gameplay, doors, actors, textures, or the Doom renderer. It
