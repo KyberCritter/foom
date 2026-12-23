@@ -1,0 +1,1133 @@
+# Copyright (c) 2026 Scott Ratchford. MIT; see LICENSE.
+# Note: Raycast geometry, doors, pickups, and enemies are derived from
+# DOOM1.WAD (id Software shareware WAD) via wad.py and world.py.
+# Do not commit WAD-derived .ttf binaries to the repository.
+"""First-person COLRv0 + monochrome fallback renderer for E1M1 font.
+
+Produces:
+  1. Deduplicated 32-column sector-aware raycast base viewport glyphs
+     (advanceWidth = 32, x in [0, 32], viewport y in [128, 640],
+     HUD background bar y in [0, 128]) for all 63 E1M1 cells x 8 headings
+     (504 poses), with progression doors cast OPEN in base geometry.
+  2. Zero-advance overlay glyphs (advanceWidth = 0, x in [-1024, 0]) drawn
+     directly on top of the viewport in painter's order:
+       - Doors (closed / raising-or-lowering half-open) projected per pose
+       - Pickups (Health Bonus, Shells, Medikit) at left/center/right x near/mid/far
+       - Enemies (Zombieman, Imp) in alive/pain/atk/dead x left/center/right x near/mid/far
+       - HUD Ammo bar (0..15 pips) in the right half of y in [0, 128]
+       - HUD HP bar (0..12 pips) in the left half of y in [0, 128]
+         + foreground DOOM pistol (ready / fire with muzzle flash / cool)
+         + red DEAD banner (hp_0) and green/gold E1M1 CLEARED banner (c_win)
+  3. Classic DOOM-inspired 18-color CPAL palette (16 solid + 2 translucent
+     status-tint overlays) and clean monochrome fallback outlines in glyf.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from pathlib import Path
+import sys
+
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import wad
+import world as world_mod
+
+# Layout constants (unitsPerEm = 1024, matching TextEdit & LibreOffice Writer)
+UPM = 1024
+NUM_COLS = 32
+COL_W = 32
+VIEW_W = NUM_COLS * COL_W  # 1024
+VIEW_Y0 = 128
+VIEW_Y1 = 640
+VIEW_H = VIEW_Y1 - VIEW_Y0   # 512
+HORIZON = (VIEW_Y0 + VIEW_Y1) // 2  # 384
+HUD_Y0 = 0
+HUD_Y1 = VIEW_Y0  # 128
+ASCENT = VIEW_Y1  # 640
+DESCENT = 0
+
+# Projection scale: 90-degree horizontal FOV, square aspect pixels
+PROJ_SCALE = VIEW_W / 2.0  # 512.0
+WALL_QUANT = 4  # font-unit vertical quantization for compact reusable columns
+
+# Classic DOOM-inspired CPAL palette (16 opaque + 2 translucent tints)
+PALETTE: list[tuple[float, float, float, float]] = [
+    (0.11, 0.14, 0.19, 1.00),  # 0:  sky / cool hangar ceiling (#1C2430)
+    (0.22, 0.19, 0.16, 1.00),  # 1:  floor / stone ground (#383029)
+    (0.68, 0.53, 0.39, 1.00),  # 2:  lit wall tan (#AD8763)
+    (0.43, 0.34, 0.24, 1.00),  # 3:  shaded / far wall brown (#6E573D)
+    (0.29, 0.31, 0.34, 1.00),  # 4:  dark steel / door frame / gun slide (#4A4F57)
+    (0.54, 0.57, 0.62, 1.00),  # 5:  light metal / door panel / gun body (#8A919E)
+    (0.14, 0.15, 0.18, 1.00),  # 6:  HUD background / deep shadow (#24262E)
+    (0.06, 0.07, 0.09, 1.00),  # 7:  dark room ceiling / black outline (#0F1217)
+    (0.86, 0.22, 0.16, 1.00),  # 8:  red (medikit cross, low HP, Imp eyes, DEAD) (#DB3829)
+    (1.00, 0.58, 0.14, 1.00),  # 9:  orange (muzzle flash outer, fireball) (#FF9424)
+    (1.00, 0.89, 0.30, 1.00),  # 10: yellow (muzzle flash core, shells, stripes) (#FFE34D)
+    (0.22, 0.56, 0.98, 1.00),  # 11: blue (Health Bonus potion) (#388FFA)
+    (0.28, 0.78, 0.34, 1.00),  # 12: green (HP bar, Zombieman uniform, WIN) (#47C757)
+    (0.50, 0.30, 0.17, 1.00),  # 13: brown (Imp hide, wood) (#804D2B)
+    (0.92, 0.91, 0.86, 1.00),  # 14: off-white (Medikit, banner text, glint) (#EBE8DB)
+    (0.56, 0.10, 0.10, 1.00),  # 15: dark crimson (blood, corpse pool) (#8F1A1A)
+    (0.75, 0.08, 0.08, 0.54),  # 16: translucent crimson death screen tint
+    (0.06, 0.42, 0.16, 0.58),  # 17: translucent green victory screen tint
+]
+
+C_SKY = 0
+C_FLOOR = 1
+C_WALL_LIT = 2
+C_WALL_SHADE = 3
+C_STEEL_DARK = 4
+C_STEEL_LIGHT = 5
+C_HUD_BG = 6
+C_BLACK = 7
+C_RED = 8
+C_ORANGE = 9
+C_YELLOW = 10
+C_BLUE = 11
+C_GREEN = 12
+C_BROWN = 13
+C_WHITE = 14
+C_CRIMSON = 15
+C_TINT_DEAD = 16
+C_TINT_WIN = 17
+
+# Quantized screen-space projection bins
+HORIZ_BINS = ('L', 'C', 'R')
+HORIZ_CENTERS = {'L': 230, 'C': 512, 'R': 794}
+DIST_BINS = ('near', 'mid', 'far')
+ENEMY_SCALES = {'near': 1.00, 'mid': 0.62, 'far': 0.36}
+PICKUP_SCALES = {'near': 1.00, 'mid': 0.65, 'far': 0.40}
+
+# Minimal crisp 5x5 bitmap font for HUD labels and status banners
+_FONT_5X5: dict[str, tuple[str, ...]] = {
+    'A': ('01110', '10001', '11111', '10001', '10001'),
+    'C': ('01111', '10000', '10000', '10000', '01111'),
+    'D': ('11110', '10001', '10001', '10001', '11110'),
+    'E': ('11111', '10000', '11110', '10000', '11111'),
+    'H': ('10001', '10001', '11111', '10001', '10001'),
+    'L': ('10000', '10000', '10000', '10000', '11111'),
+    'M': ('10001', '11011', '10101', '10001', '10001'),
+    'O': ('01110', '10001', '10001', '10001', '01110'),
+    'P': ('11110', '10001', '11110', '10000', '10000'),
+    'R': ('11110', '10001', '11110', '10100', '10010'),
+    '1': ('00100', '01100', '00100', '00100', '01110'),
+    ' ': ('00000', '00000', '00000', '00000', '00000'),
+}
+
+Rect = tuple[int, int, int, int]  # (x0, y0, x1, y1)
+
+
+def _add_rect(pen: TTGlyphPen, x0: int, y0: int, x1: int, y1: int) -> None:
+    if x1 <= x0 or y1 <= y0:
+        return
+    pen.moveTo((x0, y0))
+    pen.lineTo((x1, y0))
+    pen.lineTo((x1, y1))
+    pen.lineTo((x0, y1))
+    pen.closePath()
+
+
+def _glyph_from_rects(rects: list[Rect]):
+    pen = TTGlyphPen(None)
+    for x0, y0, x1, y1 in rects:
+        _add_rect(pen, x0, y0, x1, y1)
+    return pen.glyph()
+
+
+def _shift_rects(rects: list[Rect], dx: int, dy: int = 0) -> list[Rect]:
+    return [(x0 + dx, y0 + dy, x1 + dx, y1 + dy) for x0, y0, x1, y1 in rects]
+
+
+def _text_rects(text: str, cx: int, y0: int, pixel: int, gap: int = 1) -> list[Rect]:
+    """Return horizontally centered bitmap-text rectangles."""
+    char_w = 5 * pixel
+    step = char_w + gap * pixel
+    total_w = len(text) * step - gap * pixel if text else 0
+    ox = cx - total_w // 2
+    rects: list[Rect] = []
+    for idx, ch in enumerate(text):
+        bmp = _FONT_5X5.get(ch, _FONT_5X5[' '])
+        gx = ox + idx * step
+        for row_i, row in enumerate(bmp):
+            gy = y0 + (4 - row_i) * pixel
+            # Merge horizontal runs for fewer contours
+            c = 0
+            while c < len(row):
+                if row[c] == '1':
+                    start = c
+                    while c < len(row) and row[c] == '1':
+                        c += 1
+                    rects.append((gx + start * pixel, gy, gx + c * pixel, gy + pixel))
+                else:
+                    c += 1
+    return rects
+
+
+def _sprite_grid_rects(
+    rows: tuple[str, ...],
+    cmap: dict[str, int],
+    cx: int,
+    bottom_y: int,
+    px: int,
+) -> dict[int, list[Rect]]:
+    """Convert ASCII pixel art rows into color_idx -> list of merged rectangles."""
+    h = len(rows)
+    w = max((len(r) for r in rows), default=0)
+    ox = cx - (w * px) // 2
+    out: dict[int, list[Rect]] = {}
+    for ri, row in enumerate(rows):
+        y0 = bottom_y + (h - 1 - ri) * px
+        y1 = y0 + px
+        c = 0
+        while c < len(row):
+            ch = row[c]
+            if ch in cmap:
+                col_idx = cmap[ch]
+                start = c
+                while c < len(row) and row[c] == ch:
+                    c += 1
+                out.setdefault(col_idx, []).append((ox + start * px, y0, ox + c * px, y1))
+            else:
+                c += 1
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Sector-aware raycaster for E1M1 (progression doors cast OPEN in base walls)
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class _Edge:
+    index: int
+    ax: float
+    ay: float
+    bx: float
+    by: float
+    front: int
+    back: int | None
+
+
+class E1M1Raycaster:
+    """Fast sector-portal raycaster over E1M1 linedefs/sectors."""
+
+    def __init__(self, wad_map: wad.E1M1Map):
+        self.wad = wad_map
+        self.edges: list[_Edge] = []
+        for ld in wad_map.linedefs:
+            s_front, s_back = wad_map.linedef_sectors(ld)
+            ax, ay, bx, by = wad_map.linedef_coords(ld)
+            self.edges.append(_Edge(ld.index, float(ax), float(ay), float(bx), float(by), s_front, s_back))
+
+        # Precompute open ceiling heights for the 3 progression doors
+        self.open_door_ceilings: dict[int, int] = {}
+        for d in wad_map.progression_doors():
+            adj_min_ceil = min(wad_map.sectors[s].ceiling_height for s in d.adj_sectors)
+            self.open_door_ceilings[d.sector] = adj_min_ceil
+
+    def _sector_heights(self, sec_idx: int) -> tuple[int, int]:
+        sec = self.wad.sectors[sec_idx]
+        ceil = self.open_door_ceilings.get(sec_idx, sec.ceiling_height)
+        return sec.floor_height, ceil
+
+    def _sector_is_dark(self, sec_idx: int) -> bool:
+        return self.wad.sectors[sec_idx].light <= 150
+
+    def cast_column(
+        self, ox: float, oy: float, start_sector: int, dx: float, dy: float
+    ) -> tuple[tuple[tuple[int, int], ...], int, int, float]:
+        """Cast one ray (dx, dy) in camera-depth units.
+
+        Returns (quantized_wall_intervals, wall_color_idx, sky_color_idx, hit_dist).
+        """
+        floor0, _ = self._sector_heights(start_sector)
+        eye = floor0 + 41.0
+        sky_idx = C_BLACK if self._sector_is_dark(start_sector) else C_SKY
+
+        # Find all ray-edge crossings with t > eps
+        hits: list[tuple[float, _Edge]] = []
+        for e in self.edges:
+            sx = e.bx - e.ax
+            sy = e.by - e.ay
+            den = dx * sy - dy * sx
+            if -1e-10 < den < 1e-10:
+                continue
+            qx = e.ax - ox
+            qy = e.ay - oy
+            t = (qx * sy - qy * sx) / den
+            if t <= 1e-5:
+                continue
+            u = (qx * dy - qy * dx) / den
+            if -1e-7 <= u <= 1.0 + 1e-7:
+                hits.append((t, e))
+        hits.sort(key=lambda item: (item[0], item[1].index))
+
+        def proj_y(h: float, dist: float) -> float:
+            return HORIZON + (h - eye) * PROJ_SCALE / dist
+
+        win_lo, win_hi = float(VIEW_Y0), float(VIEW_Y1)
+        current = start_sector
+        segs: list[tuple[float, float]] = []
+        hit_dist = 1200.0
+        hit_sector = start_sector
+
+        def add_seg(lo: float, hi: float) -> None:
+            lo_c = max(win_lo, lo)
+            hi_c = min(win_hi, hi)
+            if hi_c > lo_c:
+                segs.append((lo_c, hi_c))
+
+        for dist, e in hits:
+            if e.front == e.back or (current != e.front and current != e.back):
+                continue
+            other = e.back if e.front == current else e.front
+            fl, cl = self._sector_heights(current)
+            lo_cur, hi_cur = proj_y(fl, dist), proj_y(cl, dist)
+            if other is None:
+                add_seg(lo_cur, hi_cur)
+                hit_dist = dist
+                hit_sector = current
+                break
+            ofl, ocl = self._sector_heights(other)
+            open_fl = max(fl, ofl)
+            open_cl = min(cl, ocl)
+            if open_fl >= open_cl:
+                add_seg(lo_cur, hi_cur)
+                hit_dist = dist
+                hit_sector = current
+                break
+            op_lo, op_hi = proj_y(open_fl, dist), proj_y(open_cl, dist)
+            add_seg(lo_cur, op_lo)
+            add_seg(op_hi, hi_cur)
+            win_lo = max(win_lo, op_lo)
+            win_hi = min(win_hi, op_hi)
+            if win_lo >= win_hi:
+                hit_dist = dist
+                hit_sector = other
+                break
+            current = other
+            hit_dist = dist
+            hit_sector = current
+
+        # Quantize & merge intervals cleanly
+        def q(val: float) -> int:
+            return max(VIEW_Y0, min(VIEW_Y1, round(val / WALL_QUANT) * WALL_QUANT))
+
+        raw_q = sorted((q(lo), q(hi)) for lo, hi in segs)
+        merged: list[tuple[int, int]] = []
+        for lo, hi in raw_q:
+            if hi <= lo:
+                continue
+            if merged and lo <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(hi, merged[-1][1]))
+            else:
+                merged.append((lo, hi))
+
+        # Two-tone wall shading (distance + sector darkness) for crisp DOOM depth
+        if hit_dist > 520.0 or self._sector_is_dark(hit_sector):
+            wall_idx = C_WALL_SHADE
+        else:
+            wall_idx = C_WALL_LIT
+
+        return tuple(merged), wall_idx, sky_idx, hit_dist
+
+    def cast_pose(self, x: float, y: float, heading_idx: int) -> tuple[list[tuple], list[float]]:
+        """Cast all 32 columns for one pose.
+
+        Returns (column_specs, column_hit_dists).
+        Each column spec is (intervals, wall_color_idx, sky_color_idx).
+        """
+        sec_idx = self.wad.point_to_sector(x, y)
+        theta = math.radians(heading_idx * 45.0)
+        cos_t, sin_t = math.cos(theta), math.sin(theta)
+        specs: list[tuple] = []
+        dists: list[float] = []
+        for c in range(NUM_COLS):
+            k = 1.0 - 2.0 * (c + 0.5) / NUM_COLS
+            dx = cos_t - k * sin_t
+            dy = sin_t + k * cos_t
+            intervals, wall_idx, sky_idx, dist = self.cast_column(x, y, sec_idx, dx, dy)
+            specs.append((intervals, wall_idx, sky_idx))
+            dists.append(dist)
+        return specs, dists
+
+
+def _world_to_camera(cx: float, cy: float, heading_idx: int, tx: float, ty: float) -> tuple[float, float]:
+    """Return (depth_forward, lateral_left) in map units."""
+    theta = math.radians(heading_idx * 45.0)
+    cos_t, sin_t = math.cos(theta), math.sin(theta)
+    vx, vy = tx - cx, ty - cy
+    depth = vx * cos_t + vy * sin_t
+    # Positive lateral is LEFT (matching k = 1 - 2*(c+0.5)/N where left is k=+1)
+    lateral_left = -vx * sin_t + vy * cos_t
+    return depth, lateral_left
+
+
+def _project_point_x(depth: float, lateral_left: float) -> float:
+    """Project a camera-space point to viewport x in [0, VIEW_W]."""
+    k = lateral_left / depth
+    return (1.0 - k) * 0.5 * VIEW_W
+
+
+def _bin_horiz(x_px: float) -> str:
+    if x_px < 360:
+        return 'L'
+    if x_px > 664:
+        return 'R'
+    return 'C'
+
+
+def _bin_dist(depth: float) -> str:
+    if depth < 240.0:
+        return 'near'
+    if depth < 500.0:
+        return 'mid'
+    return 'far'
+
+
+# ---------------------------------------------------------------------------
+# Sprite & Overlay Pixel Art Definitions
+# ---------------------------------------------------------------------------
+
+_HEALTH_BONUS_ART = (
+    '  BBBB  ',
+    ' BWBBWB ',
+    '  BBBB  ',
+    ' BWWBBB ',
+    'BWWBBBBB',
+    'BWBBBBBB',
+    'BBBBBBBB',
+    ' BBBBBB ',
+)
+
+_SHELLS_ART = (
+    ' KKKKKKKKKK ',
+    'KRRRRRRRRRRK',
+    'KYYRYYRYYRRK',
+    'KYYYYYYYYYYK',
+    'KYYKYYYYKYYK',
+    'KYYYYYYYYYYK',
+    'KSSSSSSSSSSK',
+    ' KKKKKKKKKK ',
+)
+
+_MEDIKIT_ART = (
+    ' KKKKKKKKKK ',
+    'KWWWWWWWWWWK',
+    'KWWWWRRWWWWK',
+    'KWWWRRRRWWWK',
+    'KWWWRRRRWWWK',
+    'KWWWWRRWWWWK',
+    'KWWWWWWWWWWK',
+    ' KKKKKKKKKK ',
+)
+
+_ZOMBIE_ALIVE = (
+    '   KKKK   ',
+    '  KWWWWK  ',
+    '  KRRWWK  ',
+    '  KSSSSK  ',
+    ' KGGGGGGK ',
+    'KGGKKKKGGK',
+    'KGGKSSKGGK',
+    ' KGGGGGGK ',
+    '  KGGGGK  ',
+    '  KG  GK  ',
+    '  KK  KK  ',
+)
+
+_ZOMBIE_PAIN = (
+    '  KKKK    ',
+    ' KWWWWK R ',
+    ' KRRWWKRR ',
+    ' KSSSSKR  ',
+    'KGGGRRGGK ',
+    'KGRRRRGGK ',
+    'KGGKKKKK  ',
+    ' KGGGGK   ',
+    '  KG  GK  ',
+    '  KK  KK  ',
+)
+
+_ZOMBIE_ATK = (
+    '   KKKK   ',
+    '  KWWWWK  ',
+    '  KRRWWK  ',
+    '  KSSSSK  ',
+    ' KGGGGGGK ',
+    'KGGKOOYYWK',
+    'KGGKOOYYWK',
+    ' KGGGGGGK ',
+    '  KGGGGK  ',
+    '  KG  GK  ',
+    '  KK  KK  ',
+)
+
+_ZOMBIE_DEAD = (
+    '            ',
+    '            ',
+    '  KK  KKKK  ',
+    ' KGGKKWWWWK ',
+    'KCCGGGGGGCCK',
+    'CCCCCCCCCCCC',
+)
+
+_IMP_ALIVE = (
+    ' K K  K K ',
+    ' KDDDDDDK ',
+    ' KDDRRDDK ',
+    '  KDDDDK  ',
+    ' KDDDDDDK ',
+    'KDDWWWWDDK',
+    'KDDKDDKDDK',
+    ' KDDDDDDK ',
+    '  KD  DK  ',
+    '  KD  DK  ',
+    '  KK  KK  ',
+)
+
+_IMP_PAIN = (
+    'K K  K K  ',
+    'KDDDDDDKR ',
+    'KDDRRDDKRR',
+    ' KDDDDK R ',
+    'KDDDRRDDK ',
+    'KDRRRRRDK ',
+    'KDDKDDK   ',
+    ' KDDDDK   ',
+    '  KD  DK  ',
+    '  KK  KK  ',
+)
+
+_IMP_ATK = (
+    ' K K  K K ',
+    ' KDDDDDDK ',
+    ' KDDRRDDK ',
+    '  KDOOK   ',
+    'KDDOYYODDK',
+    'KDKOYYOKDK',
+    ' KDKOOKDK ',
+    ' KDDDDDDK ',
+    '  KD  DK  ',
+    '  KK  KK  ',
+)
+
+_IMP_DEAD = (
+    '            ',
+    '            ',
+    ' K KDDDDK   ',
+    'KCCDDDDDDCCK',
+    'KCCKDDDDKCCK',
+    'CCCCCCCCCCCC',
+)
+
+_PISTOL_READY = (
+    '       KK       ',
+    '      KSSK      ',
+    '     KSSSSK     ',
+    '     KSGGSK     ',
+    '    KSSSSSSK    ',
+    '    KGSGGSGK    ',
+    '    KGGSSGGK    ',
+    '   KGGGGGGGGK   ',
+    '   KGGSSSSGGK   ',
+    '   KGGGGGGGGK   ',
+    '  KGGKKKKKKGGK  ',
+    '  KGGGGGGGGGGK  ',
+)
+
+_PISTOL_COOL = (
+    '     G   G      ',
+    '       KK       ',
+    '      KSSK      ',
+    '     KSSSSK     ',
+    '     KSGGSK     ',
+    '    KSSSSSSK    ',
+    '    KGSGGSGK    ',
+    '    KGGSSGGK    ',
+    '   KGGGGGGGGK   ',
+    '   KGGGGGGGGK   ',
+    '  KGGKKKKKKGGK  ',
+    '  KGGGGGGGGGGK  ',
+)
+
+_PISTOL_FIRE = (
+    '    O   Y   O   ',
+    '  OO OYYYYO OO  ',
+    ' OYYOYYWWYYOYYO ',
+    '  OOYYWWWWYYOO  ',
+    '    OYYWWYYO    ',
+    '     KOOOOAK    ',
+    '     KSSSSK     ',
+    '     KSGGSK     ',
+    '    KSSSSSSK    ',
+    '    KGSGGSGK    ',
+    '   KGGGGGGGGK   ',
+    '  KGGKKKKKKGGK  ',
+)
+
+_SPRITE_CMAP = {
+    'K': C_BLACK,
+    'W': C_WHITE,
+    'B': C_BLUE,
+    'R': C_RED,
+    'Y': C_YELLOW,
+    'O': C_ORANGE,
+    'A': C_ORANGE,
+    'S': C_STEEL_LIGHT,
+    'G': C_STEEL_DARK,
+    'D': C_BROWN,
+    'C': C_CRIMSON,
+}
+
+_ZOMBIE_CMAP = dict(_SPRITE_CMAP, G=C_GREEN, S=C_STEEL_LIGHT, W=C_WHITE)
+_IMP_CMAP = dict(_SPRITE_CMAP, D=C_BROWN, W=C_WHITE)
+
+
+# ---------------------------------------------------------------------------
+# Asset Registry: collects all COLRv0 layers & glyf contours cleanly
+# ---------------------------------------------------------------------------
+
+class RenderAssets:
+    """Builds and deduplicates all viewport column glyphs and overlay glyphs."""
+
+    def __init__(self, w: world_mod.E1M1World):
+        self.world = w
+        self.raycaster = E1M1Raycaster(w.wad)
+
+        # Output tables to be installed in FontBuilder
+        self.extra_glyphs: list[str] = []
+        self.glyf: dict[str, object] = {}
+        self.metrics: dict[str, tuple[int, int]] = {}
+        self.colr: dict[str, list[tuple[str, int]]] = {}
+
+        # Deduplication caches
+        self._layer_cache: dict[tuple[Rect, ...], str] = {}
+        self._col_cache: dict[tuple, str] = {}
+        self._door_cache: dict[tuple, str] = {}
+        self._blank_name = 'blank'
+
+        # Shared static HUD / sky / floor layer glyphs
+        self._col_sky_light = self._get_layer([(0, HORIZON, COL_W, VIEW_Y1)], 'ly_col_sky_l')
+        self._col_sky_dark = self._get_layer([(0, HORIZON, COL_W, VIEW_Y1)], 'ly_col_sky_d')
+        self._col_floor = self._get_layer([(0, VIEW_Y0, COL_W, HORIZON)], 'ly_col_flr')
+        self._col_hud_bg = self._get_layer([(0, HUD_Y0, COL_W, HUD_Y1)], 'ly_col_hud')
+        self._col_hud_trim = self._get_layer(
+            [(0, HUD_Y1 - 6, COL_W, HUD_Y1), (0, HUD_Y0, COL_W, HUD_Y0 + 6)],
+            'ly_col_trim',
+        )
+
+        # Build all 504 pose column mappings (+ pose_win)
+        self.pose_columns: dict[str, list[str]] = {}
+        self.pose_hit_dists: dict[tuple[str, int], list[float]] = {}
+        self._build_viewports()
+
+        # Build static overlays
+        self.pickup_overlays: dict[tuple[str, str, str], str] = {}
+        self._build_pickups()
+
+        self.enemy_overlays: dict[tuple[str, str, str, str], str] = {}
+        self._build_enemies()
+
+        self.weapon_overlays: dict[str, str] = {}
+        self._build_weapon_ammo()
+
+        self.hp_overlays: dict[str, str] = {}
+        self._build_hp_and_banners()
+
+        # Precompute per-pose visibility mappings for ContextualOverlays
+        self.pose_door_spans: dict[str, dict[str, tuple[int, int, int, int]]] = {}
+        self.door_overlay_glyphs: dict[tuple[tuple[int, int, int, int], str], str] = {}
+        self._build_door_projections()
+
+        self.pose_pickup_vis: dict[str, list[tuple[int, str, str | None]]] = {}
+        self._build_pickup_visibility()
+
+        self.pose_enemy_vis: dict[str, dict[str, tuple[str, str, str | None]]] = {}
+        self._build_enemy_visibility()
+
+    def _add_glyph(self, name: str, glyph_obj, advance: int = 0) -> str:
+        if name in self.glyf:
+            return name
+        self.extra_glyphs.append(name)
+        self.glyf[name] = glyph_obj
+        # Compute exact lsb from bounding box if contours exist
+        glyph_obj.recalcBounds(None) if hasattr(glyph_obj, 'recalcBounds') else None
+        lsb = glyph_obj.xMin if getattr(glyph_obj, 'numberOfContours', 0) > 0 else 0
+        self.metrics[name] = (advance, lsb)
+        return name
+
+    def _get_layer(self, rects: list[Rect], prefix: str = 'ly') -> str:
+        key = tuple(rects)
+        if key in self._layer_cache:
+            return self._layer_cache[key]
+        name = f'{prefix}_{len(self._layer_cache)}'
+        g = _glyph_from_rects(rects)
+        self._add_glyph(name, g, advance=0)
+        self._layer_cache[key] = name
+        return name
+
+    def _register_overlay_layers(
+        self,
+        name: str,
+        layer_groups: list[tuple[dict[int, list[Rect]], list[int]]],
+        fallback_rects: list[Rect],
+        shift_x: int = -VIEW_W,
+    ) -> str:
+        """Create a zero-advance overlay glyph from ordered color layer groups."""
+        layers: list[tuple[str, int]] = []
+        for color_rects, order in layer_groups:
+            for col_idx in order:
+                rs = color_rects.get(col_idx)
+                if not rs:
+                    continue
+                shifted = _shift_rects(rs, shift_x)
+                ly_name = self._get_layer(shifted, 'ly_ov')
+                layers.append((ly_name, col_idx))
+
+        fb_rs = _shift_rects(fallback_rects, shift_x)
+        self._add_glyph(name, _glyph_from_rects(fb_rs), advance=0)
+        if layers:
+            self.colr[name] = layers
+        return name
+
+    def _register_overlay(
+        self,
+        name: str,
+        color_rects: dict[int, list[Rect]],
+        layer_order: list[int],
+        fallback_rects: list[Rect] | None = None,
+        shift_x: int = -VIEW_W,
+    ) -> str:
+        """Create a zero-advance overlay glyph at x in [-VIEW_W, 0]."""
+        if fallback_rects is not None:
+            fb_rs = fallback_rects
+        elif C_BLACK in color_rects:
+            fb_rs = list(color_rects[C_BLACK])
+        else:
+            fb_rs = [r for rs in color_rects.values() for r in rs]
+        return self._register_overlay_layers(name, [(color_rects, layer_order)], fb_rs, shift_x=shift_x)
+
+    # --- Base 32-column raycast viewports ---
+
+    def _get_column_glyph(self, spec: tuple) -> str:
+        if spec in self._col_cache:
+            return self._col_cache[spec]
+        intervals, wall_idx, sky_idx = spec
+        name = f'col_{len(self._col_cache)}'
+        wall_rects = [(0, lo, COL_W, hi) for lo, hi in intervals]
+        # Monochrome fallback: wall silhouettes + thin top/bottom HUD frame lines
+        fb_rects = list(wall_rects) + [(0, HUD_Y0, COL_W, HUD_Y0 + 6), (0, HUD_Y1 - 6, COL_W, HUD_Y1)]
+        self._add_glyph(name, _glyph_from_rects(fb_rects), advance=COL_W)
+
+        sky_ly = self._col_sky_dark if sky_idx == C_BLACK else self._col_sky_light
+        layers: list[tuple[str, int]] = [
+            (sky_ly, sky_idx),
+            (self._col_floor, C_FLOOR),
+        ]
+        if wall_rects:
+            wall_ly = self._get_layer(wall_rects, 'ly_w')
+            layers.append((wall_ly, wall_idx))
+        layers.append((self._col_hud_bg, C_HUD_BG))
+        layers.append((self._col_hud_trim, C_STEEL_DARK))
+        self.colr[name] = layers
+        self._col_cache[spec] = name
+        return name
+
+    def _build_viewports(self) -> None:
+        for c in self.world.cells:
+            for h in range(world_mod.NUM_HEADINGS):
+                pose_name = f'pose_{c.id}_h{h}'
+                specs, dists = self.raycaster.cast_pose(c.x, c.y, h)
+                self.pose_columns[pose_name] = [self._get_column_glyph(s) for s in specs]
+                self.pose_hit_dists[(c.id, h)] = dists
+
+        # Victory pose displays the exit room looking directly West at the exit switch
+        win_pose_key = f'pose_{self.world.exit_cell}_h{self.world.exit_facing}'
+        self.pose_columns['pose_win'] = list(self.pose_columns[win_pose_key])
+
+    # --- Door overlays (closed & half-open raising/lowering) ---
+
+    def _get_door_overlay(self, span: tuple[int, int, int, int], state: str) -> str:
+        key = (span, state)
+        if key in self._door_cache:
+            return self._door_cache[key]
+        x0, x1, y0, y1 = span
+        # For 'mid' (raising/lowering), lift bottom edge halfway up the doorway
+        if state == 'mid':
+            y0 = (y0 + y1) // 2
+        w = x1 - x0
+        h = y1 - y0
+        if w < 8 or h < 8:
+            self._door_cache[key] = self._blank_name
+            return self._blank_name
+
+        rects: dict[int, list[Rect]] = {
+            C_BLACK: [(x0, y0, x1, y1)],
+            C_STEEL_DARK: [(x0 + 4, y0 + 4, x1 - 4, y1 - 4)],
+            C_STEEL_LIGHT: [],
+            C_YELLOW: [],
+            C_RED: [],
+            C_GREEN: [],
+        }
+        # Recessed twin panels
+        pad_x = max(8, w // 10)
+        pad_y = max(8, h // 10)
+        if w > 3 * pad_x and h > 2 * pad_y:
+            mid_x = (x0 + x1) // 2
+            rects[C_STEEL_LIGHT].append((x0 + pad_x, y0 + pad_y, mid_x - 3, y1 - pad_y))
+            rects[C_STEEL_LIGHT].append((mid_x + 3, y0 + pad_y, x1 - pad_x, y1 - pad_y))
+            # Horizontal ribs inside panels
+            rib_y = (y0 + y1) // 2
+            rects[C_STEEL_DARK].append((x0 + pad_x, rib_y - 4, x1 - pad_x, rib_y + 4))
+
+        # Caution stripe along bottom edge
+        stripe_h = max(8, min(20, h // 8))
+        stripe_y1 = min(y1 - 4, y0 + 4 + stripe_h)
+        sx = x0 + 6
+        while sx + 12 < x1 - 6:
+            rects[C_YELLOW].append((sx, y0 + 4, min(x1 - 6, sx + 16), stripe_y1))
+            sx += 32
+
+        # Status light near center-right (red when closed, green when raising/lowering)
+        if w >= 40 and h >= 40:
+            lx = (x0 + x1) // 2 - 8
+            ly = (y0 + y1) // 2 - 8
+            light_col = C_RED if state == 'closed' else C_GREEN
+            rects[light_col].append((lx, ly, lx + 16, ly + 16))
+
+        name = f'ov_door_{len(self._door_cache)}'
+        order = [C_BLACK, C_STEEL_DARK, C_STEEL_LIGHT, C_YELLOW, C_RED, C_GREEN]
+        fb = [(x0, y0, x1, y1)]
+        self._register_overlay(name, rects, order, fallback_rects=fb)
+        self._door_cache[key] = name
+        return name
+
+    def _build_door_projections(self) -> None:
+        # Quantize door spans so similar poses share glyphs cleanly
+        def qx(v: float) -> int:
+            return max(0, min(VIEW_W, round(v / 16.0) * 16))
+
+        def qy(v: float) -> int:
+            return max(VIEW_Y0, min(VIEW_Y1, round(v / 16.0) * 16))
+
+        for c in self.world.cells:
+            floor0 = self.world.wad.sectors[c.sector].floor_height
+            eye = floor0 + 41.0
+            for h in range(world_mod.NUM_HEADINGS):
+                pose_name = f'pose_{c.id}_h{h}'
+                dists = self.pose_hit_dists[(c.id, h)]
+                spans_for_pose: dict[str, tuple[int, int, int, int]] = {}
+                for d in self.world.doors:
+                    # Pick the closest door linedef to the player
+                    best_ld = None
+                    best_dist = float('inf')
+                    for li in d.lines:
+                        ax, ay, bx, by = self.world.wad.linedef_coords(self.world.wad.linedefs[li])
+                        mx, my = (ax + bx) * 0.5, (ay + by) * 0.5
+                        dist = math.hypot(mx - c.x, my - c.y)
+                        if dist < best_dist:
+                            best_dist = dist
+                            best_ld = (ax, ay, bx, by)
+                    if best_ld is None:
+                        continue
+                    ax, ay, bx, by = best_ld
+                    d1, l1 = _world_to_camera(c.x, c.y, h, ax, ay)
+                    d2, l2 = _world_to_camera(c.x, c.y, h, bx, by)
+                    if d1 <= 16.0 and d2 <= 16.0:
+                        continue
+                    # Clip segment to near plane depth = 16.0
+                    if d1 < 16.0:
+                        t = (16.0 - d1) / (d2 - d1)
+                        d1, l1 = 16.0, l1 + t * (l2 - l1)
+                    elif d2 < 16.0:
+                        t = (16.0 - d2) / (d1 - d2)
+                        d2, l2 = 16.0, l2 + t * (l1 - l2)
+                    x_a = _project_point_x(d1, l1)
+                    x_b = _project_point_x(d2, l2)
+                    x0_f, x1_f = min(x_a, x_b), max(x_a, x_b)
+                    if x1_f <= 8.0 or x0_f >= VIEW_W - 8.0:
+                        continue
+                    x0_f = max(0.0, x0_f)
+                    x1_f = min(float(VIEW_W), x1_f)
+                    if x1_f - x0_f < 16.0:
+                        continue
+                    mid_d = (d1 + d2) * 0.5
+                    # Require door center not occluded behind a closer solid wall
+                    # Check LOS to door center allowing this door itself
+                    if not self.world.wad.segment_line_of_sight(
+                        c.x, c.y, d.center[0], d.center[1], open_door_sectors=frozenset((d.sector,))
+                    ):
+                        continue
+                    # Also verify at least one raycast column across [x0, x1] reaches >= door depth - 40
+                    col_lo = max(0, int(x0_f // COL_W))
+                    col_hi = min(NUM_COLS - 1, int((x1_f - 1) // COL_W))
+                    min_door_d = min(d1, d2) - 48.0
+                    if all(dists[ci] < min_door_d for ci in range(col_lo, col_hi + 1)):
+                        continue
+                    # Project vertical doorway opening
+                    adj_sec = self.world.wad.sectors[d.adj_sectors[0]]
+                    door_fl = adj_sec.floor_height
+                    door_cl = min(self.world.wad.sectors[s].ceiling_height for s in d.adj_sectors)
+                    y0_f = HORIZON + (door_fl - eye) * PROJ_SCALE / mid_d
+                    y1_f = HORIZON + (door_cl - eye) * PROJ_SCALE / mid_d
+                    span = (qx(x0_f), qx(x1_f), qy(y0_f), qy(y1_f))
+                    if span[1] - span[0] >= 16 and span[3] - span[2] >= 16:
+                        spans_for_pose[d.id] = span
+                        for st_kind in ('closed', 'mid'):
+                            self.door_overlay_glyphs[(span, st_kind)] = self._get_door_overlay(span, st_kind)
+                if spans_for_pose:
+                    self.pose_door_spans[pose_name] = spans_for_pose
+
+    # --- Pickup overlays ---
+
+    def _build_pickups(self) -> None:
+        art_map = {
+            'pk0': (_HEALTH_BONUS_ART, _SPRITE_CMAP),
+            'pk1': (_SHELLS_ART, _SPRITE_CMAP),
+            'pk2': (_MEDIKIT_ART, _SPRITE_CMAP),
+        }
+        order = [C_BLACK, C_BLUE, C_YELLOW, C_RED, C_STEEL_LIGHT, C_WHITE]
+        for pid, (rows, cmap) in art_map.items():
+            for hb in HORIZ_BINS:
+                cx = HORIZ_CENTERS[hb]
+                for db in DIST_BINS:
+                    scale = PICKUP_SCALES[db]
+                    px = max(4, round(12 * scale))
+                    # Place pickup clearly visible on the floor above the foreground pistol
+                    floor_y = round(HORIZON - 92 * scale)
+                    floor_y = max(VIEW_Y0 + 16, floor_y)
+                    cr = _sprite_grid_rects(rows, cmap, cx, floor_y, px)
+                    name = f'ov_{pid}_{hb}_{db}'
+                    self._register_overlay(name, cr, order)
+                    self.pickup_overlays[(pid, hb, db)] = name
+
+    def _build_pickup_visibility(self) -> None:
+        all_ds = frozenset(d.sector for d in self.world.doors)
+        for c in self.world.cells:
+            for h in range(world_mod.NUM_HEADINGS):
+                pose_name = f'pose_{c.id}_h{h}'
+                vis: list[tuple[float, int, str, str | None]] = []
+                for p in self.world.pickups:
+                    dist = math.hypot(p.x - c.x, p.y - c.y)
+                    if dist > 800.0 or dist < 1.0:
+                        continue
+                    # Don't render pickup if player is literally standing on it? No, they collect it that tick!
+                    depth, lat = _world_to_camera(c.x, c.y, h, p.x, p.y)
+                    if depth <= 24.0:
+                        continue
+                    x_px = _project_point_x(depth, lat)
+                    if x_px < 40 or x_px > VIEW_W - 40:
+                        continue
+                    # Check LOS (closed vs door-gated)
+                    if self.world.wad.segment_line_of_sight(c.x, c.y, p.x, p.y, frozenset()):
+                        gate = None
+                    elif self.world.wad.segment_line_of_sight(c.x, c.y, p.x, p.y, all_ds):
+                        gate = None
+                        for d in self.world.doors:
+                            if self.world.wad.segment_line_of_sight(
+                                c.x, c.y, p.x, p.y, frozenset((d.sector,))
+                            ):
+                                gate = d.id
+                                break
+                        if gate is None:
+                            continue
+                    else:
+                        continue
+                    hb = _bin_horiz(x_px)
+                    db = _bin_dist(depth)
+                    vis.append((depth, p.bit, self.pickup_overlays[(p.id, hb, db)], gate))
+                if vis:
+                    vis.sort(key=lambda item: item[0])  # nearest first
+                    self.pose_pickup_vis[pose_name] = [(b, gname, gate) for _, b, gname, gate in vis]
+
+    # --- Enemy overlays ---
+
+    def _build_enemies(self) -> None:
+        specs = {
+            'zombie': (
+                {
+                    'alive': _ZOMBIE_ALIVE,
+                    'pain': _ZOMBIE_PAIN,
+                    'atk': _ZOMBIE_ATK,
+                    'dead': _ZOMBIE_DEAD,
+                },
+                _ZOMBIE_CMAP,
+                [C_BLACK, C_CRIMSON, C_GREEN, C_STEEL_LIGHT, C_WHITE, C_RED, C_ORANGE, C_YELLOW],
+            ),
+            'imp': (
+                {
+                    'alive': _IMP_ALIVE,
+                    'pain': _IMP_PAIN,
+                    'atk': _IMP_ATK,
+                    'dead': _IMP_DEAD,
+                },
+                _IMP_CMAP,
+                [C_BLACK, C_CRIMSON, C_BROWN, C_WHITE, C_RED, C_ORANGE, C_YELLOW],
+            ),
+        }
+        for kind, (art_by_state, cmap, order) in specs.items():
+            for st_kind, rows in art_by_state.items():
+                for hb in HORIZ_BINS:
+                    cx = HORIZ_CENTERS[hb]
+                    for db in DIST_BINS:
+                        scale = ENEMY_SCALES[db]
+                        px = max(6, round(24 * scale))
+                        bottom_y = round(HORIZON - 110 * scale)
+                        bottom_y = max(VIEW_Y0 + 12, bottom_y)
+                        cr = _sprite_grid_rects(rows, cmap, cx, bottom_y, px)
+                        name = f'ov_{kind}_{st_kind}_{hb}_{db}'
+                        self._register_overlay(name, cr, order)
+                        self.enemy_overlays[(kind, st_kind, hb, db)] = name
+
+    def _build_enemy_visibility(self) -> None:
+        for c in self.world.cells:
+            for h in range(world_mod.NUM_HEADINGS):
+                pose_name = f'pose_{c.id}_h{h}'
+                ev: dict[str, tuple[str, str, str | None]] = {}
+                for e in self.world.enemies:
+                    los_gate = self.world.enemy_los[e.id].get(c.id)
+                    if los_gate is None:
+                        continue
+                    depth, lat = _world_to_camera(c.x, c.y, h, e.x, e.y)
+                    if depth <= 24.0:
+                        continue
+                    x_px = _project_point_x(depth, lat)
+                    if x_px < 20 or x_px > VIEW_W - 20:
+                        continue
+                    hb = _bin_horiz(x_px)
+                    db = _bin_dist(depth)
+                    gate = None if los_gate == 'always' else los_gate
+                    ev[e.id] = (hb, db, gate)
+                if ev:
+                    self.pose_enemy_vis[pose_name] = ev
+
+    # --- HUD Ammo Bar (right half of y in [0, 128]) ---
+
+    def _build_weapon_ammo(self) -> None:
+        label_rects = _text_rects('AMMO', 604, 44, pixel=8, gap=1)
+        frame_rects = [(708, 28, 1004, 100)]
+        trough_rects = [(716, 36, 996, 92)]
+
+        # Reuse 16 distinct ammo visuals across ready/fire/cool states
+        ammo_colr_cache: dict[int, tuple[dict[int, list[Rect]], list[int]]] = {}
+        for ammo in range(world_mod.MAX_AMMO + 1):
+            pips: list[Rect] = []
+            for i in range(ammo):
+                x0 = 722 + i * 18
+                pips.append((x0, 42, x0 + 13, 86))
+            cr: dict[int, list[Rect]] = {
+                C_WHITE: label_rects,
+                C_STEEL_LIGHT: frame_rects,
+                C_BLACK: trough_rects,
+            }
+            if pips:
+                cr[C_YELLOW if ammo >= 4 else C_RED] = pips
+            ammo_colr_cache[ammo] = (cr, [C_STEEL_LIGHT, C_BLACK, C_WHITE, C_YELLOW, C_RED])
+
+        for wst in self.world.weapon_states:
+            _, phase, ammo_s = wst.split('_')
+            ammo = int(ammo_s)
+            cr, order = ammo_colr_cache[ammo]
+            fb = list(frame_rects) + list(label_rects) + list(cr.get(C_YELLOW, [])) + list(cr.get(C_RED, []))
+            ov_name = f'ov_{wst}'
+            self._register_overlay(ov_name, cr, order, fallback_rects=fb)
+            self.weapon_overlays[wst] = ov_name
+
+    # --- HUD HP Bar + Foreground Pistol + DEAD / E1M1 CLEARED banners ---
+
+    def _build_hp_and_banners(self) -> None:
+        hp_label = _text_rects('HP', 62, 44, pixel=8, gap=1)
+        hp_frame = [(120, 28, 480, 100)]
+        hp_trough = [(128, 36, 472, 92)]
+
+        pistol_art = {
+            'ready': _PISTOL_READY,
+            'fire': _PISTOL_FIRE,
+            'cool': _PISTOL_COOL,
+        }
+        pistol_order = [C_BLACK, C_STEEL_DARK, C_STEEL_LIGHT, C_ORANGE, C_YELLOW, C_WHITE]
+
+        def hud_hp_rects(hp_val: int) -> tuple[dict[int, list[Rect]], list[int]]:
+            pips: list[Rect] = []
+            for i in range(hp_val):
+                x0 = 134 + i * 28
+                pips.append((x0, 42, x0 + 22, 86))
+            cr: dict[int, list[Rect]] = {
+                C_WHITE: hp_label,
+                C_STEEL_LIGHT: hp_frame,
+                C_BLACK: hp_trough,
+            }
+            if pips:
+                if hp_val >= 7:
+                    pip_col = C_GREEN
+                elif hp_val >= 4:
+                    pip_col = C_YELLOW
+                else:
+                    pip_col = C_RED
+                cr[pip_col] = pips
+            return cr, [C_STEEL_LIGHT, C_BLACK, C_WHITE, C_GREEN, C_YELLOW, C_RED]
+
+        # Normal alive HP + foreground pistol (ready/fire/cool)
+        for hp_val in range(1, world_mod.MAX_HP + 1):
+            hp_cr, hp_ord = hud_hp_rects(hp_val)
+            for phase in ('ready', 'fire', 'cool'):
+                p_px = 13
+                p_rows = pistol_art[phase]
+                p_bottom = VIEW_Y0
+                p_cr = _sprite_grid_rects(p_rows, _SPRITE_CMAP, VIEW_W // 2, p_bottom, p_px)
+                fb = list(hp_frame) + list(hp_label) + list(p_cr.get(C_BLACK, [])) + list(p_cr.get(C_YELLOW, []))
+                ov_name = f'ov_hp_{hp_val}_{phase}'
+                self._register_overlay_layers(
+                    ov_name,
+                    [(hp_cr, hp_ord), (p_cr, pistol_order)],
+                    fallback_rects=fb,
+                )
+                self.hp_overlays[ov_name] = ov_name
+
+        # DEAD banner (hp_0): translucent crimson tint + bold "DEAD" banner + empty HP bar
+        dead_hp_cr, dead_hp_ord = hud_hp_rects(0)
+        dead_box_outer = [(212, 276, 812, 492)]
+        dead_box_inner = [(228, 292, 796, 476)]
+        dead_text = _text_rects('DEAD', VIEW_W // 2, 334, pixel=20, gap=2)
+        dead_banner_cr = {
+            C_TINT_DEAD: [(0, VIEW_Y0, VIEW_W, VIEW_Y1)],
+            C_BLACK: dead_box_outer,
+            C_CRIMSON: dead_box_inner,
+            C_WHITE: dead_text,
+        }
+        dead_banner_ord = [C_TINT_DEAD, C_BLACK, C_CRIMSON, C_WHITE]
+        dead_fb = list(hp_frame) + list(hp_label) + list(dead_text)
+        self._register_overlay_layers(
+            'ov_hp_0_dead',
+            [(dead_hp_cr, dead_hp_ord), (dead_banner_cr, dead_banner_ord)],
+            fallback_rects=dead_fb,
+        )
+        self.hp_overlays['ov_hp_0_dead'] = 'ov_hp_0_dead'
+
+        # VICTORY banner (c_win): translucent green tint + gold border + "E1M1 CLEARED" + live HP bar
+        win_box_outer = [(72, 276, 952, 492)]
+        win_box_inner = [(88, 292, 936, 476)]
+        win_text_top = _text_rects('E1M1', VIEW_W // 2, 396, pixel=12, gap=1)
+        win_text_bot = _text_rects('CLEARED', VIEW_W // 2, 316, pixel=12, gap=1)
+        win_banner_cr = {
+            C_TINT_WIN: [(0, VIEW_Y0, VIEW_W, VIEW_Y1)],
+            C_YELLOW: win_box_outer,
+            C_BLACK: win_box_inner,
+            C_GREEN: [(100, 304, 924, 464)],
+            C_WHITE: win_text_top + win_text_bot,
+        }
+        win_banner_ord = [C_TINT_WIN, C_YELLOW, C_BLACK, C_GREEN, C_WHITE]
+        for hp_val in range(1, world_mod.MAX_HP + 1):
+            hp_cr, hp_ord = hud_hp_rects(hp_val)
+            win_fb = list(hp_frame) + list(hp_label) + list(win_text_top) + list(win_text_bot)
+            ov_name = f'ov_hp_{hp_val}_win'
+            self._register_overlay_layers(
+                ov_name,
+                [(hp_cr, hp_ord), (win_banner_cr, win_banner_ord)],
+                fallback_rects=win_fb,
+            )
+            self.hp_overlays[ov_name] = ov_name

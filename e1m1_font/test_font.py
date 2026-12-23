@@ -1,0 +1,493 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Scott Ratchford. MIT; see LICENSE.
+"""End-to-end verification for the complete playable FOOM E1M1 COLRv0 font.
+
+Verifies:
+  1. Deterministic byte-identical font build (SHA-256 match).
+  2. HarfBuzz vs Apple CoreText 100% identical glyph IDs AND advance positions
+     across all key milestones of the 89-tick E1M1 playthrough + player death.
+  3. Total shaped line advance equals exactly 1024 font units on every prefix
+     (0..89) of the full playthrough.
+  4. Offscreen CoreText COLRv0 bitmap rendering assertions (non-blank colors,
+     distinct pixel changes for movement, closed vs open door, door raising,
+     pistol ready vs muzzle flash, alive vs dead enemy, uncollected vs collected
+     pickups, victory banner, death banner).
+  5. Monochrome fallback outlines present in `glyf` (no solid black boxes for
+     status screen tints).
+  6. Font size, glyph count, build time, and HarfBuzz/CoreText shaping latency
+     benchmarks at 89, 500, 1000, and 2000 ticks.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+from fontTools.ttLib import TTFont
+import uharfbuzz as hb
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build as build_mod
+import render as render_mod
+import test_sim
+import world as world_mod
+
+# Swift helper for BOTH glyph ID + advance verification AND offscreen RGBA bitmap rendering
+_SWIFT_SOURCE = r'''
+import Foundation
+import CoreText
+import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
+
+struct ShapeResult: Codable {
+    let ids: [UInt16]
+    let advances: [Double]
+    let count: Int
+    let ms: Double
+    let totalAdvance: Double
+}
+
+struct BitmapStats: Codable {
+    let label: String
+    let width: Int
+    let height: Int
+    let nontransparent: Int
+    let uniqueColors: Int
+    let pngPath: String?
+}
+
+let mode = CommandLine.arguments[1]
+let fontPath = CommandLine.arguments[2]
+let jsonPath = CommandLine.arguments[3]
+
+guard let provider = CGDataProvider(filename: fontPath),
+      let cgFont = CGFont(provider) else {
+    fputs("Failed to load font: \(fontPath)\n", stderr)
+    exit(2)
+}
+
+let rawData = try Data(contentsOf: URL(fileURLWithPath: jsonPath))
+
+if mode == "shape" {
+    let texts = try JSONDecoder().decode([String].self, from: rawData)
+    let repeats = Int(ProcessInfo.processInfo.environment["CT_REPEATS"] ?? "1") ?? 1
+    let onlyTail = Int(ProcessInfo.processInfo.environment["CT_ONLY_TAIL"] ?? "0") ?? 0
+    let ctFont = CTFontCreateWithGraphicsFont(cgFont, 1024, nil, nil)
+    var results: [ShapeResult] = []
+    for text in texts {
+        var times: [Double] = []
+        var lastIds: [UInt16] = []
+        var lastAdvs: [Double] = []
+        var totalAdv: Double = 0
+        var totalCount = 0
+        for _ in 0..<repeats {
+            let attr = NSAttributedString(
+                string: text,
+                attributes: [NSAttributedString.Key(kCTFontAttributeName as String): ctFont]
+            )
+            let t0 = DispatchTime.now().uptimeNanoseconds
+            let line = CTLineCreateWithAttributedString(attr)
+            let t1 = DispatchTime.now().uptimeNanoseconds
+            times.append(Double(t1 - t0) / 1_000_000.0)
+            var ids: [UInt16] = []
+            var advs: [Double] = []
+            var sumAdv: Double = 0
+            for item in CTLineGetGlyphRuns(line) as NSArray {
+                let run = item as! CTRun
+                let n = CTRunGetGlyphCount(run)
+                var glyphs = [CGGlyph](repeating: 0, count: n)
+                var advances = [CGSize](repeating: .zero, count: n)
+                CTRunGetGlyphs(run, CFRange(location: 0, length: 0), &glyphs)
+                CTRunGetAdvances(run, CFRange(location: 0, length: 0), &advances)
+                for i in 0..<n {
+                    ids.append(UInt16(glyphs[i]))
+                    let ax = Double(advances[i].width)
+                    advs.append(ax)
+                    sumAdv += ax
+                }
+            }
+            totalCount = ids.count
+            totalAdv = sumAdv
+            if onlyTail > 0 && ids.count > onlyTail {
+                lastIds = Array(ids.suffix(onlyTail))
+                lastAdvs = Array(advs.suffix(onlyTail))
+            } else {
+                lastIds = ids
+                lastAdvs = advs
+            }
+        }
+        times.sort()
+        results.append(ShapeResult(
+            ids: lastIds,
+            advances: lastAdvs,
+            count: totalCount,
+            ms: times[times.count / 2],
+            totalAdvance: totalAdv
+        ))
+    }
+    let out = try JSONEncoder().encode(results)
+    print(String(data: out, encoding: .utf8)!)
+} else if mode == "render" {
+    struct RenderReq: Codable {
+        let label: String
+        let text: String
+        let rawPath: String
+        let pngPath: String?
+    }
+    let reqs = try JSONDecoder().decode([RenderReq].self, from: rawData)
+    // 1:1 font unit scale: viewport is 1024x640, padded slightly for safety
+    let width = 1044
+    let height = 660
+    let ctFont = CTFontCreateWithGraphicsFont(cgFont, 1024, nil, nil)
+    let cs = CGColorSpaceCreateDeviceRGB()
+    var stats: [BitmapStats] = []
+    for req in reqs {
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        var ctxOut: CGContext? = nil
+        pixels.withUnsafeMutableBytes { raw in
+            let ctx = CGContext(
+                data: raw.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: cs,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )!
+            ctx.textPosition = CGPoint(x: 10, y: 10)
+            let attr = NSAttributedString(
+                string: req.text,
+                attributes: [NSAttributedString.Key(kCTFontAttributeName as String): ctFont]
+            )
+            let line = CTLineCreateWithAttributedString(attr)
+            CTLineDraw(line, ctx)
+            if let pngPath = req.pngPath, let img = ctx.makeImage() {
+                let url = URL(fileURLWithPath: pngPath) as CFURL
+                if let dest = CGImageDestinationCreateWithURL(url, UTType.png.identifier as CFString, 1, nil) {
+                    CGImageDestinationAddImage(dest, img, nil)
+                    CGImageDestinationFinalize(dest)
+                }
+            }
+            ctxOut = ctx
+        }
+        _ = ctxOut
+        try Data(pixels).write(to: URL(fileURLWithPath: req.rawPath))
+        var nz = 0
+        var colors = Set<UInt32>()
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            if pixels[i + 3] != 0 {
+                nz += 1
+                let c = (UInt32(pixels[i]) << 24) | (UInt32(pixels[i + 1]) << 16)
+                      | (UInt32(pixels[i + 2]) << 8) | UInt32(pixels[i + 3])
+                colors.insert(c)
+            }
+        }
+        stats.append(BitmapStats(
+            label: req.label,
+            width: width,
+            height: height,
+            nontransparent: nz,
+            uniqueColors: colors.count,
+            pngPath: req.pngPath
+        ))
+    }
+    let out = try JSONEncoder().encode(stats)
+    print(String(data: out, encoding: .utf8)!)
+} else {
+    fputs("Unknown mode: \(mode)\n", stderr)
+    exit(2)
+}
+'''
+
+
+def _shape_hb(hb_font: hb.Font, text: str) -> tuple[list[int], list[float], float]:
+    buf = hb.Buffer()
+    buf.add_str(text)
+    buf.guess_segment_properties()
+    t0 = time.perf_counter()
+    hb.shape(hb_font, buf)
+    ms = (time.perf_counter() - t0) * 1000.0
+    ids = [info.codepoint for info in buf.glyph_infos]
+    advs = [float(pos.x_advance) for pos in buf.glyph_positions]
+    return ids, advs, ms
+
+
+def _run_swift_json(bin_path: Path, mode: str, ttf_path: Path, payload, env_extra: dict[str, str] | None = None):
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as tf:
+        json.dump(payload, tf)
+        json_path = Path(tf.name)
+    env = dict(__import__('os').environ)
+    if env_extra:
+        env.update(env_extra)
+    try:
+        proc = subprocess.run(
+            [str(bin_path), mode, str(ttf_path), str(json_path)],
+            capture_output=True, text=True, check=True, env=env,
+        )
+    finally:
+        json_path.unlink(missing_ok=True)
+    return json.loads(proc.stdout)
+
+
+def _pixel_diff(raw_a: bytes, raw_b: bytes, width: int, height: int, region: tuple[int, int, int, int] | None = None) -> int:
+    """Count differing RGBA pixels between two CoreGraphics buffers.
+
+    `region` is (x0, y0_bottom, x1, y1_bottom) in font/CoreGraphics coordinates
+    (with the +10 padding offset already applied).
+    """
+    if region is None:
+        x0, y0, x1, y1 = 0, 0, width, height
+    else:
+        rx0, ry0, rx1, ry1 = region
+        x0, y0, x1, y1 = 10 + rx0, 10 + ry0, 10 + rx1, 10 + ry1
+    diff = 0
+    # CGContext buffer is top-down row order: row 0 is top (y = height - 1)
+    for gy in range(max(0, y0), min(height, y1)):
+        row_idx = height - 1 - gy
+        base = row_idx * width * 4
+        for gx in range(max(0, x0), min(width, x1)):
+            p = base + gx * 4
+            if raw_a[p:p + 4] != raw_b[p:p + 4]:
+                diff += 1
+    return diff
+
+
+def _avg_rgb(raw: bytes, width: int, height: int, region: tuple[int, int, int, int]) -> tuple[float, float, float]:
+    rx0, ry0, rx1, ry1 = region
+    x0, y0, x1, y1 = 10 + rx0, 10 + ry0, 10 + rx1, 10 + ry1
+    sr = sg = sb = cnt = 0
+    for gy in range(max(0, y0), min(height, y1)):
+        row_idx = height - 1 - gy
+        base = row_idx * width * 4
+        for gx in range(max(0, x0), min(width, x1)):
+            p = base + gx * 4
+            if raw[p + 3] > 0:
+                sr += raw[p]
+                sg += raw[p + 1]
+                sb += raw[p + 2]
+                cnt += 1
+    if cnt == 0:
+        return (0.0, 0.0, 0.0)
+    return (sr / cnt, sg / cnt, sb / cnt)
+
+
+def _find_death_cmds(w: world_mod.E1M1World) -> str:
+    nav_d1, h_d1 = test_sim._nav_cmds(w, w.spawn_cell, world_mod.START_HEADING, 'c20', allow_doors=False)
+    turn_d1 = test_sim._shortest_turn(h_d1, w.door_cells['d1']['c20'])
+    seq = nav_d1 + turn_d1 + 'u.w' + ('.' * 55)
+    assert w.run(seq)[11] == 'hp_0', f'Expected death state hp_0, got {w.run(seq)}'
+    return seq
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dump-pngs', type=Path, default=None, help='optional dir to save milestone PNGs')
+    args = parser.parse_args()
+
+    w = world_mod.E1M1World()
+    full_cmds, events = test_sim.find_full_playthrough(w)
+    death_cmds = _find_death_cmds(w)
+    assert len(full_cmds) == 89, f'Expected 89-tick playthrough, got {len(full_cmds)}'
+
+    with tempfile.TemporaryDirectory(prefix='foom-e1m1-font-') as td:
+        td_path = Path(td)
+        ttf_a = td_path / 'foom_e1m1_a.ttf'
+        ttf_b = td_path / 'foom_e1m1_b.ttf'
+
+        # 1. Deterministic byte-identical build check
+        stats_a = build_mod.build_playable_font(ttf_a, world=w)
+        stats_b = build_mod.build_playable_font(ttf_b, world=w)
+        sha_a = hashlib.sha256(ttf_a.read_bytes()).hexdigest()
+        sha_b = hashlib.sha256(ttf_b.read_bytes()).hexdigest()
+        assert sha_a == sha_b, f'Non-deterministic build: {sha_a} != {sha_b}'
+        print('=== Build Stats ===')
+        print(json.dumps(stats_a, indent=2))
+        print(f'  PASS: Deterministic reproducible build (SHA-256={sha_a[:16]}...)')
+
+        # Sanity-check tables: COLR, CPAL, GSUB (`liga`), glyf fallback
+        tt = TTFont(ttf_a)
+        glyph_order = tt.getGlyphOrder()
+        assert 'COLR' in tt and 'CPAL' in tt and 'GSUB' in tt
+        feat_tags = [fr.FeatureTag for fr in tt['GSUB'].table.FeatureList.FeatureRecord]
+        assert feat_tags == ['liga'], f'Expected feature [liga], got {feat_tags}'
+        glyf = tt['glyf']
+        # Column glyphs must have non-empty fallback outlines
+        col_glyphs = [g for g in glyph_order if g.startswith('col_')]
+        assert all(glyf[g].numberOfContours > 0 for g in col_glyphs), 'Empty column fallback outline'
+        # Death & victory banners must NOT have full-viewport solid tint rectangle in fallback glyf
+        dead_g = glyf['ov_hp_0_dead']
+        assert dead_g.numberOfContours > 0
+        # Full tint covers [-1024..0] x [128..640]; fallback should be much narrower than full 1024
+        assert not (dead_g.xMin == -1024 and dead_g.xMax == 0 and dead_g.yMax == 640), (
+            'Death tint leaked into monochrome fallback glyf!'
+        )
+        print(f'  PASS: COLRv0 + CPAL + GSUB(liga) + monochrome fallback verified ({len(col_glyphs)} unique columns).')
+
+        # Compile Swift CoreText harness
+        swift_src = td_path / 'ct_verify.swift'
+        ct_bin = td_path / 'ct_verify'
+        swift_src.write_text(_SWIFT_SOURCE, encoding='utf-8')
+        subprocess.run(['swiftc', '-O', str(swift_src), '-o', str(ct_bin)], check=True)
+
+        # Build HarfBuzz font
+        hb_font = hb.Font(hb.Face(hb.Blob(ttf_a.read_bytes())))
+
+        # 2. Define key milestones across the full 89-tick playthrough + death
+        milestones: list[tuple[str, str]] = [
+            ('spawn', ''),
+            ('w1', 'w'),
+            ('w1_idle2', 'w..'),
+            ('w2', 'ww'),
+            ('t03_pre_pk0', full_cmds[:3]),      # facing Health Bonus pk0 uncollected
+            ('t04_got_pk0', full_cmds[:4]),      # collected pk0!
+            ('t20_d1_closed', full_cmds[:20]),   # facing closed Door 1
+            ('t21_d1_opening', full_cmds[:21]),  # pressing u -> Door 1 raising (o1)
+            ('t22_d1_open', full_cmds[:22]),     # open Door 1 -> see E1 alive in next room!
+            ('t23_fire_flash', full_cmds[:23]),  # pistol fire + muzzle flash + E1 pain
+            ('t24_cool', full_cmds[:24]),        # pistol cool
+            ('t26_e1_dead', full_cmds[:26]),     # E1 killed (dead corpse)
+            ('t43_zigzag', full_cmds[:43]),      # Zigzag room, E2 killed
+            ('t53_pre_pk1', full_cmds[:53]),     # facing Shells pk1 uncollected
+            ('t54_got_pk1', full_cmds[:54]),     # collected Shells pk1 + ammo refill
+            ('t64_dark', full_cmds[:64]),        # Dark room
+            ('t85_exit_room', full_cmds[:85]),   # Exit room
+            ('t89_win', full_cmds),              # Victory (c_win)
+            ('death_hp0', death_cmds),           # Player death (hp_0)
+        ]
+
+        # HarfBuzz vs CoreText 100% identical glyph IDs AND advance positions!
+        print(f'\n=== HarfBuzz vs CoreText Exact Agreement ({len(milestones)} milestones) ===')
+        m_texts = ['^' + cmds for _, cmds in milestones]
+        ct_results = _run_swift_json(ct_bin, 'shape', ttf_a, m_texts)
+        for (label, cmds), text, ct_r in zip(milestones, m_texts, ct_results):
+            hb_ids, hb_advs, _ = _shape_hb(hb_font, text)
+            ct_ids = ct_r['ids']
+            ct_advs = ct_r['advances']
+            assert hb_ids == ct_ids, (
+                f'Glyph ID mismatch on {label}:\n'
+                f'  HB tail: {[glyph_order[i] for i in hb_ids[-12:]]}\n'
+                f'  CT tail: {[glyph_order[i] for i in ct_ids[-12:]]}'
+            )
+            assert len(hb_advs) == len(ct_advs) and all(abs(a - b) < 1e-6 for a, b in zip(hb_advs, ct_advs)), (
+                f'Advance mismatch on {label}: HB={sum(hb_advs)} CT={sum(ct_advs)}'
+            )
+            assert abs(sum(hb_advs) - render_mod.VIEW_W) < 1e-6, (
+                f'Expected total advance {render_mod.VIEW_W}, got {sum(hb_advs)} on {label}'
+            )
+            # Check output length = 12*t + 32 cols + 10 overlays = 12*t + 42
+            exp_len = 12 * len(cmds) + 42
+            assert len(hb_ids) == exp_len, f'{label}: expected {exp_len} glyphs, got {len(hb_ids)}'
+            tail = [glyph_order[i] for i in hb_ids[-10:]]
+            print(f'  {label:16s} (t={len(cmds):2d}): len={len(hb_ids):4d} adv={sum(hb_advs):6.1f}  ov={tail}')
+        print(f'  PASS: 100% identical glyph IDs & advances across all {len(milestones)} milestones!')
+
+        # Verify ALL 90 prefixes (0..89) of the full playthrough in HarfBuzz
+        for k in range(len(full_cmds) + 1):
+            hb_ids, hb_advs, _ = _shape_hb(hb_font, '^' + full_cmds[:k])
+            assert len(hb_ids) == 12 * k + 42
+            assert abs(sum(hb_advs) - render_mod.VIEW_W) < 1e-6
+            # Every column slot should be a col_* glyph
+            col_slice = [glyph_order[i] for i in hb_ids[12 * k:12 * k + 32]]
+            assert all(g.startswith('col_') for g in col_slice), f'Non-column at t={k}: {col_slice[:4]}'
+        print(f'  PASS: All {len(full_cmds) + 1} playthrough prefixes shape cleanly to 32 columns + 10 overlays (adv=1024).')
+
+        # 3. Offscreen CoreText COLRv0 bitmap rendering assertions
+        print('\n=== CoreText Offscreen COLRv0 Bitmap Checks ===')
+        png_dir = args.dump_pngs
+        if png_dir is not None:
+            png_dir.mkdir(parents=True, exist_ok=True)
+        render_reqs = []
+        raw_paths: dict[str, Path] = {}
+        for label, cmds in milestones:
+            raw_p = td_path / f'{label}.rgba'
+            raw_paths[label] = raw_p
+            png_p = str(png_dir / f'{label}.png') if png_dir is not None else None
+            render_reqs.append({'label': label, 'text': '^' + cmds, 'rawPath': str(raw_p), 'pngPath': png_p})
+
+        bm_stats = _run_swift_json(ct_bin, 'render', ttf_a, render_reqs)
+        stats_by_label = {s['label']: s for s in bm_stats}
+        raw_by_label = {label: p.read_bytes() for label, p in raw_paths.items()}
+        bm_w = bm_stats[0]['width']
+        bm_h = bm_stats[0]['height']
+
+        for label, _ in milestones:
+            st = stats_by_label[label]
+            # Full viewport + HUD is 1024 x 640 = 655,360 pixels
+            assert st['nontransparent'] >= 640000, f'{label}: too few opaque pixels ({st["nontransparent"]})'
+            assert st['uniqueColors'] >= 6, f'{label}: too few distinct colors ({st["uniqueColors"]})'
+        print(
+            f'  PASS: All {len(milestones)} rendered bitmaps are non-blank & multi-color '
+            f'(nontransparent={stats_by_label["spawn"]["nontransparent"]}, '
+            f'colors={stats_by_label["spawn"]["uniqueColors"]}..{max(s["uniqueColors"] for s in bm_stats)}).'
+        )
+
+        # Specific visual difference assertions
+        def check_diff(a: str, b: str, desc: str, region=None, min_px: int = 100) -> int:
+            d = _pixel_diff(raw_by_label[a], raw_by_label[b], bm_w, bm_h, region=region)
+            print(f'  {a:16s} vs {b:16s}: {d:7d} differing px  ({desc})')
+            assert d >= min_px, f'Expected >= {min_px} differing pixels for {desc}, got {d}'
+            return d
+
+        check_diff('spawn', 'w1', 'spawn -> ^w forward step', region=(0, 128, 1024, 640))
+        check_diff('w1', 'w2', '^w -> ^ww forward step', region=(0, 128, 1024, 640))
+        # Discrete cell model note: ^w vs ^w.. has no momentum drift, so verify identical pose explicitly
+        d_idle = _pixel_diff(raw_by_label['w1'], raw_by_label['w1_idle2'], bm_w, bm_h)
+        print(f'  {"w1":16s} vs {"w1_idle2":16s}: {d_idle:7d} differing px  (discrete cell model: no momentum drift on ..)')
+        assert d_idle == 0, f'Expected identical discrete cell pose for ^w vs ^w.., got {d_idle} diff px'
+
+        check_diff('t20_d1_closed', 't21_d1_opening', 'Door 1 closed -> raising half-open', region=(0, 128, 1024, 640))
+        check_diff('t20_d1_closed', 't22_d1_open', 'Door 1 closed -> open (next room + E1)', region=(0, 128, 1024, 640))
+        check_diff('t22_d1_open', 't23_fire_flash', 'Pistol ready -> fire muzzle flash + E1 pain', region=(300, 128, 724, 420))
+        check_diff('t23_fire_flash', 't24_cool', 'Pistol fire -> cool recoil recovery', region=(300, 128, 724, 420))
+        check_diff('t22_d1_open', 't26_e1_dead', 'E1 alive -> dead corpse', region=(0, 128, 1024, 640))
+        check_diff('t03_pre_pk0', 't04_got_pk0', 'Health Bonus pk0 uncollected -> collected', region=(0, 128, 1024, 640))
+        check_diff('t53_pre_pk1', 't54_got_pk1', 'Shells pk1 uncollected -> collected + HUD ammo', region=(0, 0, 1024, 640))
+        check_diff('t85_exit_room', 't89_win', 'Exit room -> E1M1 CLEARED banner', region=(0, 128, 1024, 640))
+        check_diff('t22_d1_open', 'death_hp0', 'Alive -> DEAD banner', region=(0, 128, 1024, 640))
+
+        # Verify Death banner is distinctly RED and Victory banner is distinctly GREEN
+        dead_rgb = _avg_rgb(raw_by_label['death_hp0'], bm_w, bm_h, (200, 260, 824, 500))
+        win_rgb = _avg_rgb(raw_by_label['t89_win'], bm_w, bm_h, (100, 260, 924, 500))
+        assert dead_rgb[0] > dead_rgb[1] * 1.5 and dead_rgb[0] > dead_rgb[2] * 1.5, f'DEAD banner not red: {dead_rgb}'
+        assert win_rgb[1] > win_rgb[0] * 1.3 and win_rgb[1] > win_rgb[2] * 1.3, f'WIN banner not green: {win_rgb}'
+        print(f'  PASS: Status banner tints verified (DEAD avg RGB={tuple(round(c,1) for c in dead_rgb)}, WIN avg RGB={tuple(round(c,1) for c in win_rgb)}).')
+
+        # 4. Performance benchmarks (89, 500, 1000, 2000 ticks)
+        print('\n=== Shaping Latency Benchmarks ===')
+        bench_seqs = [
+            (f'full_playthrough ({len(full_cmds)} ticks)', full_cmds),
+            ('500 ticks', (full_cmds + '.' * 500)[:500]),
+            ('1000 ticks', (full_cmds + '.' * 1000)[:1000]),
+            ('2000 ticks', (full_cmds + '.' * 2000)[:2000]),
+        ]
+        bench_texts = ['^' + s for _, s in bench_seqs]
+        ct_bench = _run_swift_json(ct_bin, 'shape', ttf_a, bench_texts, {'CT_REPEATS': '5', 'CT_ONLY_TAIL': '42'})
+        for (label, cmds), text, ct_r in zip(bench_seqs, bench_texts, ct_bench):
+            hb_times = []
+            last_ids = []
+            last_advs = []
+            for _ in range(5):
+                ids, advs, ms = _shape_hb(hb_font, text)
+                hb_times.append(ms)
+                last_ids = ids
+                last_advs = advs
+            hb_times.sort()
+            hb_med = hb_times[len(hb_times) // 2]
+            ct_med = ct_r['ms']
+            assert last_ids[-42:] == ct_r['ids'], f'Tail mismatch on {label}'
+            assert abs(sum(last_advs) - render_mod.VIEW_W) < 1e-6
+            assert abs(ct_r['totalAdvance'] - render_mod.VIEW_W) < 1e-6
+            print(f'  {label:28s}: HB={hb_med:6.2f} ms  CT={ct_med:6.2f} ms  out_glyphs={ct_r["count"]}')
+
+
+if __name__ == '__main__':
+    main()
