@@ -1,0 +1,26 @@
+Weapon Font — provenance and upstream attribution
+=================================================
+
+Independent original work in this directory (font generator, GSUB state-machine
+construction, probe tools, oracle comparison harness, tests and documentation)
+is Copyright (c) 2026 Scott Ratchford and licensed under the MIT License in
+LICENSE.
+
+The build reads numeric pistol psprite timing constants at build time from the
+separately supplied id Software DOOM 1.10 source tree:
+
+    ../DOOM/linuxdoom-1.10/info.c
+    ../DOOM/linuxdoom-1.10/d_items.c
+    ../DOOM/linuxdoom-1.10/p_pspr.c
+    ../DOOM/linuxdoom-1.10/g_game.c
+
+DOOM is Copyright (C) 1993-1996 by id Software, Inc. The supplied DOOM source
+is distributed under the GNU General Public License version 2; see
+../DOOM/LICENSE.TXT. No DOOM source code, WAD data, sprites, sounds, maps or
+other game assets are copied into or redistributed from this directory. The
+generated font contains only original synthetic letterforms and numeric state
+timings derived from those source constants.
+
+The supplied DOOM1.WAD is read locally only when the optional oracle comparison
+tests run. It is not redistributed here and its own distribution terms remain
+separate from the engine license.

@@ -1,0 +1,204 @@
+{
+  "note": "ORACLE_OBSERVE=1 steps for fresh E1M1 spawn (HMP) using only f and .; unblocked means alive, health 100 throughout, zero kills, no exit queued, exactly one bullet per drop. These expected shot ticks were observed with the local oracle and must match both oracle and model.",
+  "cases": [
+    {
+      "id": "oracle-early-f-no-shot",
+      "text": "ffffffffffffff...",
+      "description": "Early f before ready, released at tick 15; no shot.",
+      "expected_shot_ticks": [],
+      "expected_final_bullets": 50,
+      "expected_initial_bullets": 50,
+      "expected_health": [
+        100,
+        100
+      ],
+      "expected_final_kills": 0,
+      "expected_playerstate": [
+        0
+      ],
+      "unblocked": true
+    },
+    {
+      "id": "oracle-first-shot",
+      "text": "fffffffffffffff............",
+      "description": "First shot tick 19; release after start does not cancel.",
+      "expected_shot_ticks": [
+        19
+      ],
+      "expected_final_bullets": 49,
+      "expected_initial_bullets": 50,
+      "expected_health": [
+        100,
+        100
+      ],
+      "expected_final_kills": 0,
+      "expected_playerstate": [
+        0
+      ],
+      "unblocked": true
+    },
+    {
+      "id": "oracle-held-40",
+      "text": "ffffffffffffffffffffffffffffffffffffffff",
+      "description": "Held fire: shots at 19 and 33.",
+      "expected_shot_ticks": [
+        19,
+        33
+      ],
+      "expected_final_bullets": 48,
+      "expected_initial_bullets": 50,
+      "expected_health": [
+        100,
+        100
+      ],
+      "expected_final_kills": 0,
+      "expected_playerstate": [
+        0
+      ],
+      "unblocked": true
+    },
+    {
+      "id": "oracle-release-p4-refire-later",
+      "text": "ffffffffffffffffffffffffffff.ffffffffffff",
+      "description": "Recovery path defers second shot to tick 38.",
+      "expected_shot_ticks": [
+        19,
+        38
+      ],
+      "expected_final_bullets": 48,
+      "expected_initial_bullets": 50,
+      "expected_health": [
+        100,
+        100
+      ],
+      "expected_final_kills": 0,
+      "expected_playerstate": [
+        0
+      ],
+      "unblocked": true
+    },
+    {
+      "id": "oracle-early-f-recovery-ignored",
+      "text": "ffffffffffffffffffffffffffff.f............",
+      "description": "Single f during recovery is ignored; no second shot.",
+      "expected_shot_ticks": [
+        19
+      ],
+      "expected_final_bullets": 49,
+      "expected_initial_bullets": 50,
+      "expected_health": [
+        100,
+        100
+      ],
+      "expected_final_kills": 0,
+      "expected_playerstate": [
+        0
+      ],
+      "unblocked": true
+    },
+    {
+      "id": "oracle-tap-then-tap",
+      "text": "fffffffffffffff....................f..........",
+      "description": "Tap, recover, tap again: shots at 19 and 40.",
+      "expected_shot_ticks": [
+        19,
+        40
+      ],
+      "expected_final_bullets": 48,
+      "expected_initial_bullets": 50,
+      "expected_health": [
+        100,
+        100
+      ],
+      "expected_final_kills": 0,
+      "expected_playerstate": [
+        0
+      ],
+      "unblocked": true
+    },
+    {
+      "id": "oracle-held-75",
+      "text": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "description": "Five held shots at 19, 33, 47, 61, 75; ammo 45.",
+      "expected_shot_ticks": [
+        19,
+        33,
+        47,
+        61,
+        75
+      ],
+      "expected_final_bullets": 45,
+      "expected_initial_bullets": 50,
+      "expected_health": [
+        100,
+        100
+      ],
+      "expected_final_kills": 0,
+      "expected_playerstate": [
+        0
+      ],
+      "unblocked": true
+    },
+    {
+      "id": "oracle-two-held-campaign",
+      "text": "ffffffffffffffffffff....................ffffffffffffffffffff",
+      "description": "Two bursts: shots at 19, 45, 59.",
+      "expected_shot_ticks": [
+        19,
+        45,
+        59
+      ],
+      "expected_final_bullets": 47,
+      "expected_initial_bullets": 50,
+      "expected_health": [
+        100,
+        100
+      ],
+      "expected_final_kills": 0,
+      "expected_playerstate": [
+        0
+      ],
+      "unblocked": true
+    },
+    {
+      "id": "oracle-f28-dot-f8",
+      "text": "ffffffffffffffffffffffffffff.ffffffff",
+      "description": "Second refire starts but transcript ends before tick 38; one shot.",
+      "expected_shot_ticks": [
+        19
+      ],
+      "expected_final_bullets": 49,
+      "expected_initial_bullets": 50,
+      "expected_health": [
+        100,
+        100
+      ],
+      "expected_final_kills": 0,
+      "expected_playerstate": [
+        0
+      ],
+      "unblocked": true
+    },
+    {
+      "id": "oracle-f16-dots20-f20",
+      "text": "ffffffffffffffff....................ffffffffffffffffffff",
+      "description": "Release after shot start; later burst yields shots at 41 and 55.",
+      "expected_shot_ticks": [
+        19,
+        41,
+        55
+      ],
+      "expected_final_bullets": 47,
+      "expected_initial_bullets": 50,
+      "expected_health": [
+        100,
+        100
+      ],
+      "expected_final_kills": 0,
+      "expected_playerstate": [
+        0
+      ],
+      "unblocked": true
+    }
+  ]
+}

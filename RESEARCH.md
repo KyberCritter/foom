@@ -114,6 +114,16 @@ CoreText matched HarfBuzz on six sequences. `u` represents a successful use
 at the correct location, and the font does not check range, collision, or
 obstruction. The door is separate from the movement viewport.
 
+## Pistol timing
+
+The [pistol timing font](weapon_font/README.md) advances original
+source-derived weapon states under held or released fire. All 32 tests
+passed. For ten stationary spawn inputs, shot ticks and bullet counts
+matched the native engine. Held fire first consumes a bullet at tick 19,
+then every 14 ticks; releasing at tick 29 changes the second shot from
+tick 33 to tick 38. The font does not simulate aiming, hits, enemies,
+damage, or running out of ammunition.
+
 ## First-person viewport
 
 The [column viewport font](view_font/README.md) composes 32 reusable wall
@@ -139,8 +149,12 @@ in a prepared RTF. It displayed different position and momentum for `^`
 and `^w..` in both the color and plain fonts. The diagnostic has ten
 passing automated tests, including readable FreeType and CoreText rasters.
 The RTF check did not type or edit the text in TextEdit, and used the
-numeric diagnostic, not the first-person viewport. Other editors and
-operating systems remain unverified.
+numeric diagnostic. A second prepared-RTF test in the same unmodified
+TextEdit rendered the first-person viewport itself. Compared with `^w`,
+`^w..` changed 26 of 32 columns and 4,672 screenshot pixels in the viewport.
+All 32 column silhouettes in both inputs matched the expected shaped
+outlines. Neither test exercised live typing, pasting, or editing. Other
+editors and operating systems remain unverified.
 
 ## AAT and Graphite alternatives
 
