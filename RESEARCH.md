@@ -109,6 +109,17 @@ differed by 11 columns and 1,920 pixels in an offscreen CoreText raster.
 The geometry is still approximate. Fixed heading, no doors or actors,
 and a four-tick cap prevent gameplay; live editor behavior was not tested.
 
+## Ordinary editor rendering
+
+Unmodified TextEdit 1.21 on macOS 27.3 rendered the
+[motion diagnostic](motion_display/README.md#what-was-actually-done-in-textedit-and-what-was-not)
+in a prepared RTF. It displayed different position and momentum for `^`
+and `^w..` in both the color and plain fonts. The diagnostic has ten
+passing automated tests, including readable FreeType and CoreText rasters.
+The RTF check did not type or edit the text in TextEdit, and used the
+numeric diagnostic, not the first-person viewport. Other editors and
+operating systems remain unverified.
+
 ## AAT state-table alternative
 
 The [AAT probe](aat_probe/README.md) uses a small synthetic state machine.
