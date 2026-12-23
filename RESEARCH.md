@@ -84,6 +84,17 @@ and the Python binding reported an error at 10,000. Those are observations
 for valid adder inputs through the APIs; they are not editor limits.
 The adder has not yet been connected to friction or tick-to-tick feedback.
 
+## First-person viewport
+
+The [column viewport font](view_font/README.md) composes 32 reusable wall
+columns from locally supplied E1M1 geometry. It matched the compiler on
+2,304 shaped columns in each of HarfBuzz and CoreText across 72 represented
+position/heading pairs. An independent geometry check agreed on all 2,304
+nearest-ray distances for the same wall subset. That subset excludes
+two-sided walls and doors. The glyph tests do not establish color rendering,
+original DOOM visibility, or live editor behavior. This font does not yet
+take typed movement commands.
+
 ## AAT state-table alternative
 
 The [AAT probe](aat_probe/README.md) uses a small synthetic state machine.
