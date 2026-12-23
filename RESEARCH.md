@@ -24,6 +24,17 @@ Neither kind of test alone establishes a playable E1M1 run.
 | Apple AAT `morx` | Scan glyphs with an [extended state table](https://developer.apple.com/fonts/TrueType-Reference-Manual/RM06/Chap6morx.html) | Evaluate as an Apple layout path; a second path is still needed for editors that do not support AAT. |
 | Graphite | Evaluate [arithmetic in shaping rules](https://github.com/silnrsi/graphite/blob/master/src/inc/opcodes.h) | Requires a Graphite-enabled host. An arithmetic test would not establish compatibility with default OpenType editors. |
 
+## One tag per tick
+
+The [tick-tag font](font_ticks/README.md) uses `IgnoreMarks` to scan command
+tags past zero-advance helpers. `w..f` yields four tags, including distinct
+idle tags at clusters 1 and 2. It measures 2,610 font units, which decodes to
+four ticks and the expected final synthetic state. `w.f` has the same state
+and measures 2,010 units. All 24 tests passed, including HarfBuzz and CoreText
+fresh-buffer replays; an 801-tick run passed in HarfBuzz. The width encoding
+assumes one command-only shaping run. These tests did not measure an editor's
+wrapping, caret placement, or incremental edits.
+
 ## E1M1 subsectors
 
 The [finite BSP experiment](bsp/README.md) shaped 3,016 sampled E1M1 coordinates

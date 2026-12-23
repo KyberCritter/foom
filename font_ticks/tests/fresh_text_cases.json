@@ -1,0 +1,62 @@
+{
+  "note": "Fresh-document inputs for shaper-level retype vs paste-equivalence checks. Each case starts from a new buffer after shaping 'prequel'. A shaping engine only sees text, so retype and paste are equivalent here; real editor behavior (itemization, IME, caret, wrapping, fallback) is explicitly out of scope for these fixtures.",
+  "cases": [
+    {
+      "id": "fresh-retype-plan-example",
+      "mode": "retype",
+      "prequel": "dddd",
+      "text": "w..f",
+      "typing_prefixes": ["w", "w.", "w..", "w..f"],
+      "description": "Retype the PLAN.md example character by character in a fresh document after unrelated text."
+    },
+    {
+      "id": "fresh-paste-plan-example",
+      "mode": "paste",
+      "prequel": "asdf....",
+      "text": "w..f",
+      "description": "Paste the exact w..f text into a fresh document after unrelated text."
+    },
+    {
+      "id": "fresh-retype-with-edit",
+      "mode": "retype",
+      "prequel": "ffff",
+      "text": "w..f",
+      "typing_prefixes": ["w", "w.", "w.d", "w.", "w..", "w..f"],
+      "description": "Retype with a mistaken 'd' replaced by backspace/deletion, then finish the original w..f text."
+    },
+    {
+      "id": "fresh-paste-with-edit-target",
+      "mode": "paste",
+      "prequel": "ffff",
+      "text": "w..f",
+      "description": "Paste target text equal to the edited retype result, in a separate fresh buffer."
+    },
+    {
+      "id": "fresh-retype-long",
+      "mode": "retype",
+      "prequel": "ssaaff",
+      "text": "w.w...ddf.a",
+      "typing_prefixes": [
+        "w",
+        "w.",
+        "w.w",
+        "w.w.",
+        "w.w..",
+        "w.w...",
+        "w.w...d",
+        "w.w...dd",
+        "w.w...ddf",
+        "w.w...ddf.",
+        "w.w...ddf.a"
+      ],
+      "description": "Longer 12-tick history with idles, flag toggle and a final move."
+    },
+    {
+      "id": "fresh-paste-long",
+      "mode": "paste",
+      "prequel": "wdsf",
+      "text": "w.w...ddf.a",
+      "description": "Paste the 12-tick history into a fresh buffer after a different prequel."
+    }
+  ]
+}

@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TickTags manual probe</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #1d2328;
+    --muted: #58636c;
+    --paper: #f4f1e9;
+    --card: #fffdf8;
+    --line: #c9c2b4;
+    --accent: #0d5c63;
+    --bad: #9b2c1f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 56px; }
+  h1 { font: 600 28px/1.15 ui-serif, Georgia, serif; margin: 0 0 6px; }
+  p { margin: 0 0 14px; }
+  .lede { color: var(--muted); max-width: 70ch; }
+  .label {
+    display: inline-block;
+    margin-bottom: 12px;
+    padding: 2px 8px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    font: 600 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent);
+    background: var(--card);
+  }
+  .card {
+    margin-top: 22px;
+    padding: 18px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  textarea {
+    display: block;
+    width: 100%;
+    min-height: 124px;
+    padding: 16px;
+    resize: vertical;
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    font: 88px/1.25 "TickTags Prototype", ui-monospace, monospace;
+    letter-spacing: 0;
+    font-kerning: none;
+    font-variant-ligatures: contextual;
+    white-space: pre;
+    overflow-x: auto;
+    outline: none;
+  }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px #0d5c6322; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  button {
+    padding: 6px 11px;
+    font: 14px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  .readout {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .metric { padding: 10px 12px; border-left: 3px solid var(--accent); background: #f8f6f0; }
+  .metric dt { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .metric dd { margin: 3px 0 0; font: 17px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .metric.bad { border-left-color: var(--bad); }
+  .sequence {
+    margin-top: 14px;
+    padding: 10px 12px;
+    overflow-x: auto;
+    white-space: nowrap;
+    background: #232a2f;
+    color: #eef1e8;
+    border-radius: 4px;
+    font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .notes { margin-top: 22px; padding-left: 20px; color: var(--muted); }
+  .notes li { margin-bottom: 8px; }
+  code { font: 0.92em ui-monospace, SFMono-Regular, Menlo, monospace; }
+  @font-face {
+    font-family: "TickTags Prototype";
+    src: url("../build/TickTags.ttf") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+    font-display: block;
+  }
+</style>
+</head>
+<body>
+<main>
+  <span class="label">Manual editor probe</span>
+  <h1>TickTags Prototype</h1>
+  <p class="lede">A synthetic tick counter, not a game. Type or paste commands over <code>w a s d f .</code> below. The browser chooses how to shape and paint the text; the canvas readout asks the same browser shaper for the run width and decodes it with the prototype's width rule.</p>
+
+  <section class="card" aria-labelledby="buffer-label">
+    <label id="buffer-label" for="buffer">Fresh text buffer</label>
+    <textarea id="buffer" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off" aria-describedby="readout-note">w..f</textarea>
+    <div class="controls">
+      <button type="button" id="new-buffer">New empty buffer</button>
+      <button type="button" id="set-plan">Replace with w..f</button>
+      <button type="button" id="set-short">Replace with w.f</button>
+    </div>
+    <dl class="readout" id="readout" aria-live="polite">
+      <div class="metric"><dt>Canvas width</dt><dd id="m-width">waiting for font</dd></div>
+      <div class="metric"><dt>Width → ticks</dt><dd id="m-ticks">—</dd></div>
+      <div class="metric"><dt>Width → final state</dt><dd id="m-state">—</dd></div>
+      <div class="metric"><dt>History tags kept</dt><dd id="m-tags">—</dd></div>
+    </dl>
+    <div class="sequence" id="m-sequence" aria-label="Expected normalized glyph sequence from the reference model"></div>
+    <p id="readout-note" class="lede" style="margin:12px 0 0;font-size:14px">The sequence line is computed by the page's copy of the reference model, not read back from the DOM; browsers do not expose shaped glyph IDs to ordinary textareas. The width readout uses canvas measurement at 100 px (1 font unit = 0.1 px).</p>
+  </section>
+
+  <ul class="notes">
+    <li><strong>What to try.</strong> Compare <code>w..f</code> with <code>w.f</code>: the width readout should differ by 600 units even though the final state is the same. Then press “New empty buffer”, retype or paste <code>w..f</code>, and compare. This is a manual check of your browser and text view, separate from the automated HarfBuzz/CoreText shaper tests.</li>
+    <li><strong>Width rule for command-only text.</strong> <code>width = 600 × ticks + (10 + 10 × stateCode)</code>, where <code>stateCode = 16·flag + 4·y + x</code>. Spaces, unsupported characters, font fallback, or a shaper splitting the text into several runs break this single-run rule.</li>
+    <li><strong>Not tested by the automated suite.</strong> This page is a manual observation aid. The automated tests call HarfBuzz and CoreText on fresh buffers; they do not prove how any editor handles caret movement, wrapping, IME composition, undo, clipboard, or font fallback.</li>
+    <li><strong>Synthetic state only.</strong> No Doom engine, WAD data, enemies, map, or game frame is present. The final state glyph is a blank advance that makes the synthetic state inspectable.</li>
+  </ul>
+</main>
+<script>
+(() => {
+  "use strict";
+  const tagNames = { w: "tag.w", a: "tag.a", s: "tag.s", d: "tag.d", f: "tag.f", ".": "tag.idle" };
+  const textarea = document.getElementById("buffer");
+  const out = {
+    width: document.getElementById("m-width"),
+    ticks: document.getElementById("m-ticks"),
+    state: document.getElementById("m-state"),
+    tags: document.getElementById("m-tags"),
+    sequence: document.getElementById("m-sequence"),
+    readout: document.getElementById("readout"),
+  };
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  const FONT_SIZE = 100;
+  const UNITS_PER_PX = 1000 / FONT_SIZE;
+
+  function step(state, ch) {
+    if (ch === "w") return { x: state.x, y: Math.min(3, state.y + 1), flag: state.flag };
+    if (ch === "s") return { x: state.x, y: Math.max(0, state.y - 1), flag: state.flag };
+    if (ch === "a") return { x: Math.max(0, state.x - 1), y: state.y, flag: state.flag };
+    if (ch === "d") return { x: Math.min(3, state.x + 1), y: state.y, flag: state.flag };
+    if (ch === "f") return { x: state.x, y: state.y, flag: state.flag ^ 1 };
+    return state;
+  }
+
+  function model(text) {
+    let state = { x: 0, y: 0, flag: 0 };
+    for (const ch of text) state = step(state, ch);
+    return state;
+  }
+
+  function decodeWidth(units) {
+    const ticks = Math.floor(units / 600);
+    const remainder = ((units % 600) + 600) % 600;
+    const offset = remainder - 10;
+    if (offset < 0 || offset % 10 !== 0) return null;
+    const code = offset / 10;
+    if (code < 0 || code > 31) return null;
+    return { ticks, code, x: code % 4, y: Math.floor(code / 4) % 4, flag: Math.floor(code / 16) };
+  }
+
+  function setMetric(node, text, bad = false) {
+    node.textContent = text;
+    node.parentElement.classList.toggle("bad", bad);
+  }
+
+  function render() {
+    const text = textarea.value;
+    const valid = /^[wasdf.]*$/.test(text);
+    if (!valid) {
+      setMetric(out.width, "unsupported character", true);
+      setMetric(out.ticks, "—", true);
+      setMetric(out.state, "—", true);
+      setMetric(out.tags, "—", true);
+      out.sequence.textContent = "Only w a s d f . are part of the prototype alphabet.";
+      return;
+    }
+
+    const state = model(text);
+    const expectedUnits = text.length === 0 ? 0 : 600 * text.length + 10 + 10 * (16 * state.flag + 4 * state.y + state.x);
+    const expectedGlyphs = text.length === 0
+      ? []
+      : [...text].map(ch => tagNames[ch]).concat(`state.x${state.x}y${state.y}f${state.flag}`);
+
+    ctx.font = `${FONT_SIZE}px "TickTags Prototype", monospace`;
+    const measuredPx = text.length === 0 ? 0 : ctx.measureText(text).width;
+    const measuredUnits = Math.round(measuredPx * UNITS_PER_PX);
+    const decoded = decodeWidth(measuredUnits);
+    const fontLoaded = document.fonts.check(`${FONT_SIZE}px "TickTags Prototype"`, "w..f");
+
+    setMetric(out.width, `${measuredPx.toFixed(2)} px ≈ ${measuredUnits} u`);
+    if (!fontLoaded) {
+      setMetric(out.width, "font not loaded — serve this folder over HTTP", true);
+    }
+    setMetric(out.ticks, decoded ? `${decoded.ticks} (input has ${text.length})` : "width does not decode", !decoded || decoded.ticks !== text.length);
+    setMetric(out.state, decoded ? `x=${decoded.x} y=${decoded.y} flag=${decoded.flag} (code ${decoded.code})` : "—", !decoded);
+    setMetric(out.tags, text.length === 0 ? "0" : `${text.length} command tags + 1 state glyph`);
+    out.sequence.textContent = expectedGlyphs.length ? expectedGlyphs.join(" ") : "(empty run: no tags, no state glyph)";
+    out.sequence.title = `Expected width: ${expectedUnits} units; canvas measured: ${measuredUnits} units`;
+  }
+
+  function replace(text) {
+    textarea.value = text;
+    textarea.focus();
+    render();
+  }
+
+  textarea.addEventListener("input", render);
+  document.getElementById("new-buffer").addEventListener("click", () => replace(""));
+  document.getElementById("set-plan").addEventListener("click", () => replace("w..f"));
+  document.getElementById("set-short").addEventListener("click", () => replace("w.f"));
+
+  render();
+  if (document.fonts && document.fonts.load) {
+    document.fonts.load(`${FONT_SIZE}px "TickTags Prototype"`, "w..f").then(render).catch(render);
+    document.fonts.ready.then(render);
+  }
+})();
+</script>
+</body>
+</html>

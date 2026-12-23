@@ -1,0 +1,155 @@
+{
+  "commands": "wasdf.",
+  "width_rule": {
+    "tick_advance": 600,
+    "state_advance_min": 10,
+    "state_advance_step": 10,
+    "state_code": "16*flag + 4*y + x",
+    "initial_state": {"x": 0, "y": 0, "flag": 0},
+    "total_width": "600 * tick_count + (10 + 10 * state_code)",
+    "tick_count_from_width": "width // 600",
+    "state_code_from_width": "((width % 600) - 10) // 10"
+  },
+  "cases": [
+    {
+      "id": "empty",
+      "text": "",
+      "description": "No input has no tags, no state glyph and zero width.",
+      "tick_count": 0,
+      "ticks": "",
+      "state": null,
+      "width": 0,
+      "normalized_glyphs": []
+    },
+    {
+      "id": "single-idle",
+      "text": ".",
+      "description": "Idle is a real tick: one tag and one state glyph at the start state.",
+      "tick_count": 1,
+      "ticks": ".",
+      "state": {"x": 0, "y": 0, "flag": 0, "code": 0},
+      "width": 610,
+      "normalized_glyphs": ["tag.idle", "state.x0y0f0"]
+    },
+    {
+      "id": "plan-example-w-dot-dot-f",
+      "text": "w..f",
+      "description": "Both idle ticks must survive: four tags and 4*600 + 210 = 2610 units.",
+      "tick_count": 4,
+      "ticks": "w..f",
+      "state": {"x": 0, "y": 1, "flag": 1, "code": 20},
+      "width": 2610,
+      "normalized_glyphs": ["tag.w", "tag.idle", "tag.idle", "tag.f", "state.x0y1f1"]
+    },
+    {
+      "id": "plan-example-short-w-dot-f",
+      "text": "w.f",
+      "description": "One fewer tick than w..f; same final state, width smaller by 600.",
+      "tick_count": 3,
+      "ticks": "w.f",
+      "state": {"x": 0, "y": 1, "flag": 1, "code": 20},
+      "width": 2010,
+      "normalized_glyphs": ["tag.w", "tag.idle", "tag.f", "state.x0y1f1"]
+    },
+    {
+      "id": "w-three-idles-f",
+      "text": "w...f",
+      "description": "Three idles add 1800 units over w.f and 600 over w..f.",
+      "tick_count": 5,
+      "ticks": "w...f",
+      "state": {"x": 0, "y": 1, "flag": 1, "code": 20},
+      "width": 3210,
+      "normalized_glyphs": ["tag.w", "tag.idle", "tag.idle", "tag.idle", "tag.f", "state.x0y1f1"]
+    },
+    {
+      "id": "four-idles",
+      "text": "....",
+      "description": "Idle ticks advance time without changing the synthetic state.",
+      "tick_count": 4,
+      "ticks": "....",
+      "state": {"x": 0, "y": 0, "flag": 0, "code": 0},
+      "width": 2410,
+      "normalized_glyphs": ["tag.idle", "tag.idle", "tag.idle", "tag.idle", "state.x0y0f0"]
+    },
+    {
+      "id": "north-clamp",
+      "text": "wwww",
+      "description": "The synthetic walker clamps at y=3; every w still keeps its own tag.",
+      "tick_count": 4,
+      "ticks": "wwww",
+      "state": {"x": 0, "y": 3, "flag": 0, "code": 12},
+      "width": 2530,
+      "normalized_glyphs": ["tag.w", "tag.w", "tag.w", "tag.w", "state.x0y3f0"]
+    },
+    {
+      "id": "south-clamp",
+      "text": "ssss",
+      "description": "The synthetic walker clamps at y=0.",
+      "tick_count": 4,
+      "ticks": "ssss",
+      "state": {"x": 0, "y": 0, "flag": 0, "code": 0},
+      "width": 2410,
+      "normalized_glyphs": ["tag.s", "tag.s", "tag.s", "tag.s", "state.x0y0f0"]
+    },
+    {
+      "id": "east-clamp",
+      "text": "dddd",
+      "description": "The synthetic walker clamps at x=3.",
+      "tick_count": 4,
+      "ticks": "dddd",
+      "state": {"x": 3, "y": 0, "flag": 0, "code": 3},
+      "width": 2440,
+      "normalized_glyphs": ["tag.d", "tag.d", "tag.d", "tag.d", "state.x3y0f0"]
+    },
+    {
+      "id": "west-clamp",
+      "text": "aaaa",
+      "description": "The synthetic walker clamps at x=0.",
+      "tick_count": 4,
+      "ticks": "aaaa",
+      "state": {"x": 0, "y": 0, "flag": 0, "code": 0},
+      "width": 2410,
+      "normalized_glyphs": ["tag.a", "tag.a", "tag.a", "tag.a", "state.x0y0f0"]
+    },
+    {
+      "id": "all-commands",
+      "text": "wasdf.",
+      "description": "All six commands in one run: w,a,s cancel; d moves east; f toggles; . idles.",
+      "tick_count": 6,
+      "ticks": "wasdf.",
+      "state": {"x": 1, "y": 0, "flag": 1, "code": 17},
+      "width": 3780,
+      "normalized_glyphs": ["tag.w", "tag.a", "tag.s", "tag.d", "tag.f", "tag.idle", "state.x1y0f1"]
+    },
+    {
+      "id": "flag-toggles-back",
+      "text": "f.f",
+      "description": "Two f ticks toggle the flag back to zero across an idle tick.",
+      "tick_count": 3,
+      "ticks": "f.f",
+      "state": {"x": 0, "y": 0, "flag": 0, "code": 0},
+      "width": 1810,
+      "normalized_glyphs": ["tag.f", "tag.idle", "tag.f", "state.x0y0f0"]
+    },
+    {
+      "id": "mixed-eight-ticks",
+      "text": "wwdd..ff",
+      "description": "Eight ticks with two idles and two flag toggles.",
+      "tick_count": 8,
+      "ticks": "wwdd..ff",
+      "state": {"x": 2, "y": 2, "flag": 0, "code": 10},
+      "width": 4910,
+      "normalized_glyphs": ["tag.w", "tag.w", "tag.d", "tag.d", "tag.idle", "tag.idle", "tag.f", "tag.f", "state.x2y2f0"]
+    },
+    {
+      "id": "mixed-seven-ticks",
+      "text": "dwwa.sf",
+      "description": "Seven ticks cross the grid, clamp at x=0, idle, move south and toggle.",
+      "tick_count": 7,
+      "ticks": "dwwa.sf",
+      "state": {"x": 0, "y": 1, "flag": 1, "code": 20},
+      "width": 4410,
+      "normalized_glyphs": ["tag.d", "tag.w", "tag.w", "tag.a", "tag.idle", "tag.s", "tag.f", "state.x0y1f1"]
+    }
+  ]
+}
