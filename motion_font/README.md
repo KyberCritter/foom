@@ -52,3 +52,68 @@ Independent experiment code is MIT licensed, copyright Scott Ratchford
 Software's DOOM source, distributed under GPLv2; see the upstream source
 and its license. WAD data is supplied locally and has separate terms; rights
 to distribute generated fonts incorporating its data are unresolved.
+
+## Factored arithmetic follow-up
+
+`adder.py` builds a separate TTF containing a 32-bit ripple-carry adder. It
+does not require the WAD. The text representation is a carry seed `c`, then
+32 pairs of operand bits, least significant first: `a`/`b` encode a zero/one
+bit of the first operand and `d`/`e` encode a zero/one bit of the second.
+Each of 32 successive pairs of GSUB lookups consumes the carry and next two
+bits, uses the eight one-bit full-adder cases, and expands the result to a
+sum bit and the next carry. It uses 13 glyphs irrespective of word width;
+neither full words nor complete inputs are enumerated. The 32 output bits
+are interpreted as a two's-complement signed integer; the final carry is an
+**unsigned** carry-out, not a signed overflow indicator. Addition wraps
+modulo 2^32, which also applies to raw signed 16.16 values.
+
+Run, from the repository root:
+
+```sh
+python3 motion_font/adder.py /some/temporary/directory/adder.ttf
+python3 motion_font/test_adder.py
+python3 motion_font/measure_adder.py
+```
+
+The tests compare 2,175 deterministic operand pairs against Python integer
+arithmetic, including all carry boundaries, signed limits, negative values,
+wrapping and 2,048 seeded random pairs. All 65,536 possible eight-bit operand
+pairs are also checked in HarfBuzz. On macOS, 255 of the 32-bit pairs are
+also shaped with CoreText and compared exactly to HarfBuzz and the reference.
+The tests include two independent additions in one run, malformed/extra input
+rejection by the decoder, and deterministic generation. Output bits are
+decoded for inspection by the harness; addition itself is done by GSUB. The
+outlines are blank and this encoded input is not a gameplay interface.
+
+One measurement on macOS 27.3, arm64, uharfbuzz 0.52.0 / HarfBuzz 12.1.0,
+fontTools 4.60.1, used 10 inputs at each width:
+
+| Bits | Lookups | Glyphs | TTF bytes | GSUB bytes | HB ms/shape | HB / CoreText correct |
+|---:|---:|---:|---:|---:|---:|:---|
+| 32 | 64 | 13 | 1,388 | 466 | 0.014 | 10/10 each |
+| 64 | 128 | 13 | 1,644 | 722 | 0.023 | 10/10 each |
+| 128 | 256 | 13 | 2,160 | 1,234 | 0.053 | 10/10 each |
+| 256 | 512 | 13 | 3,184 | 2,258 | 0.152 | 10/10 each |
+| 512 | 1,024 | 13 | 5,232 | 4,306 | 0.488 | 10/10 each |
+
+The generator's 512-bit cap is an artificial experiment limit, not a proven
+shaper limit. Size growth here benefits from fontTools sharing identical
+subtables; two lookup passes are still performed per bit. Timings are rough
+single-process API timings, not editor latency. In one long-run test of
+independent 32-bit additions, both engines succeeded at 150 words (9,750
+input characters), but CoreText returned all 13,000 input glyphs unprocessed
+at 200 words while HarfBuzz produced the expected 6,600 glyphs. HarfBuzz
+also succeeded at 8,000 words (520,000 characters); at 10,000 words the
+Python binding raised `MemoryError`. These are observed cases, not proven
+thresholds or general limits; `measure_adder.py` reproduces them and reports
+additional sizes. Neither direct shaping test establishes behavior in editors.
+
+This is **only an addition primitive**, not yet a factored movement replay.
+In particular, friction needs signed widened multiplication/shift and the
+grounded stop rule; feeding the resulting position and momentum back into
+the next tick requires arranging/interleaving bit glyphs for subsequent
+operations without an external decoder or a transcript-dependent expansion.
+The current adder consumes interleaved operands and produces contiguous
+result bits, so independent parallel additions do not demonstrate that
+feedback. No more-than-four-command E1M1 replay or engine comparison is
+claimed for this primitive.

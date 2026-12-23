@@ -49,6 +49,11 @@ represented coordinates in both HarfBuzz and CoreText. The 36,444-byte font
 supports 39 X and 31 Y values, with 45 direct partition boundary checks.
 Neither experiment measured editor behavior.
 
+The [byte-coordinate routing font](bsp/AXIS_BYTES.md) accepts signed 32-bit
+16.16 coordinates. It matched the original routine on 9,282 routes in each
+shaper. Its 688 lookups route through all 172 axis-aligned nodes and stop
+explicitly at a leaf or one of the 64 unresolved diagonal nodes.
+
 ## Near-spawn movement
 
 The [engine oracle](oracle/README.md) replays one typed command per tic in the
@@ -63,6 +68,15 @@ prefix. Seven inputs also matched CoreText. These are direct shaper tests on
 macOS; the font's glyphs are blank. The movement graph assumes fixed facing
 and clear ground, and `f` advances time without modeling the attack. The fifth
 command remains unconsumed. Neither experiment tests a playable level.
+
+The [factored GSUB adder](motion_font/README.md#factored-arithmetic-follow-up)
+adds signed 32-bit values with separate bit and carry glyphs; HarfBuzz passed
+2,175 operand pairs and CoreText passed 255 selected pairs. At 150 independent
+words (9,750 characters) in one run, both worked. At 200 (13,000 characters),
+CoreText returned the input glyphs unchanged. HarfBuzz completed 8,000 words
+and the Python binding reported an error at 10,000. Those are observations
+for valid adder inputs through the APIs; they are not editor limits.
+The adder has not yet been connected to friction or tick-to-tick feedback.
 
 ## AAT state-table alternative
 
