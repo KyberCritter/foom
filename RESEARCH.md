@@ -69,6 +69,12 @@ macOS; the font's glyphs are blank. The movement graph assumes fixed facing
 and clear ground, and `f` advances time without modeling the attack. The fifth
 command remains unconsumed. Neither experiment tests a playable level.
 
+The [extended engine oracle](oracle/README.md) adds turn, strafe, and use
+commands. A typed test opens a door, collects armor, uses ammunition, and
+records enemy damage and a kill. A separate test observes player death.
+These are native engine results used as a reference for the font. No
+start-to-exit transcript has been verified yet.
+
 The [factored GSUB adder](motion_font/README.md#factored-arithmetic-follow-up)
 adds signed 32-bit values with separate bit and carry glyphs; HarfBuzz passed
 2,175 operand pairs and CoreText passed 255 selected pairs. At 150 independent

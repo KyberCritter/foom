@@ -19,6 +19,9 @@ Every run builds a fresh executable in a temporary directory, runs it, and remov
 | `s` | forwardmove -25 |
 | `.` | no input |
 | `f` | attack button |
+| `a` / `d` | strafe left / right, sidemove -24 / +24 |
+| `q` / `e` | turn left / right, angleturn +640 / -640 |
+| `u` | use button |
 
 A record is emitted for the initial state (tick 0, `command: null`), then after each tick. Each subsequent `command` is the character just executed. `x`, `y`, `z`, `momx`, `momy`, `momz` are signed raw 16.16 fixed-point values (divide by 65536 for map units or map units per tick). `angle` is the engine's unsigned 32-bit full-circle angle. `subsector` is the zero-based index into the engine's loaded E1M1 subsector array, as attached to the player mobj, not a sector number. Example stdout on the supplied WAD and Apple Silicon macOS:
 
@@ -30,10 +33,48 @@ A record is emitted for the initial state (tick 0, `command: null`), then after 
 {"tick":4,"command":"f","x":69205942,"y":-236800423,"z":0,"momx":-16,"momy":34533,"momz":0,"angle":1073741824,"subsector":103}
 ```
 
+The turn amount is fixed per character, rather than emulating the original
+keyboard's turn acceleration. One character specifies one action, so actions
+such as moving and firing cannot be combined in the same tick. Consecutive
+`u` characters hold the use button: Doom requires releasing it before another
+use action. Likewise, `f` holds attack, with the engine controlling firing
+and ammunition consumption.
+
+Set `ORACLE_OBSERVE=1` to append observational fields without changing the
+original default records:
+
+```sh
+ORACLE_OBSERVE=1 ./oracle/run 'w..f'
+python3 oracle/test_extended.py
+```
+
+The fields are engine state, not an event replay: `health`, `armor`, `bullets`,
+`kills`, `items`, `playerstate` (0 live, 1 dead, 2 reborn), `cheats`,
+`episode`, `map`, `enemies_alive` and the sum `enemy_health`.
+`enemies` contains `[engine_mobj_type, x, y, health]` for living
+`MF_COUNTKILL` mobjs, in thinker order. `ceilings_changed` contains
+`[sector_index, current_raw_ceiling_height]` for every ceiling differing
+from its initial height; it is not restricted to doors and closed doors can
+disappear from the list again. `items` is Doom's counted-item statistic,
+not a count of every pickup; inventory changes can reveal other pickups.
+`exit_pending` reports the engine's `ga_completed` action. The oracle emits
+the record for the tick that queues this action and stops without processing
+the next ticker or starting another level, even if more commands were supplied.
+After death, the engine can interpret a later `u` as a request to reborn;
+inspect `playerstate` if a single-life run matters.
+
+`test_extended.py` uses only typed commands and exercises a live door, an
+armor pickup, pistol ammunition consumption, enemy damage and a player kill,
+and a separate player-death run. The door/combat prefix is compactly:
+`w*80 d*28 .*20 w*50 e*25 w*35 u .*30 w*90 f*100`, where `*N` means
+repeat the preceding character, with spaces omitted from the actual input.
+The `u` at tick 239 opens a door; the pistol consumes ammunition, and a
+monster dies by tick 459. This is a **partial route**, not a completed level.
+
 ## Provenance and scope
 
 WAD tested: SHA-256 `1d7d43be501e67d927e415e0b8f3e29c3bf33075e859721816f652a526cac771`. Engine source used is the supplied `DOOM/linuxdoom-1.10/`, including player physics, mobj thinkers, level setup, collision and BSP logic. For additional identification, `p_user.c` SHA-256 is `ecb5bab44ab9326c9c0d14bd607bc49c669bf048eecda27f7dc4634023a6c4a4` and `p_mobj.c` is `21a39bdbd746d6fba38660500203216052f0723b8e0ab033ce2a650ada2b403f`. No WAD data or engine copies are distributed here. Upstream source notices remain untouched; see `../DOOM/LICENSE.TXT` for the engine license. Independent oracle code is copyright Scott Ratchford under `LICENSE` (MIT); a combined engine executable is subject to the upstream license. WAD distribution and conversion rights are not established by this test.
 
 The build copies three upstream files into temporary storage and `port.py` applies checked 64-bit fixes: pointer-sized allocations, 32-bit on-disk texture field, pointer alignment, and a missing sprite-name sentinel. It links the remaining engine files directly, with headless sound/video/network and unused file/UI stubs. Sound is not rendered; engine sound propagation and thinkers remain active. RNG starts from the engine's reset state. Standard initialization and `G_InitNew` load the actual map; each command is placed directly into `netcmds` before `G_Ticker`. Each process starts over, rather than resuming state.
 
-**Limitations:** Tested only on the stated macOS host; the build uses the Darwin linker and is not yet a Linux/Windows build. Legacy source assumes 32-bit behavior and includes undefined or implementation-defined C operations; the listed fixes and `-fwrapv` are not a complete port audit. Golden tests establish repeatability here, not agreement against original DOS DOOM or another independent port. No turning, use, strafing, run modifier, arbitrary ticcmd injection, checkpoints, sector-state export, automated boundary cases, exit handling, or full-game validation is provided. Long runs, death, level transitions, and combat behavior have not been validated; do not infer complete playability or use these results as authoritative outside the tested cases. The hash is documented, not enforced: using a different WAD or source changes the reference.
+**Limitations:** Tested only on the stated macOS host; the build uses the Darwin linker and is not yet a Linux/Windows build. Legacy source assumes 32-bit behavior and includes undefined or implementation-defined C operations; the listed fixes and `-fwrapv` are not a complete port audit. Golden tests establish repeatability here, not agreement against original DOS DOOM or another independent port. The exit-stop branch has not yet been exercised by a real E1M1 completion: no start-to-exit transcript has been found. There is no run modifier, arbitrary ticcmd injection, checkpoints, complete inventory export, automated boundary cases, or full-game validation. Death and some combat and door behavior are exercised but are not independently validated. Do not treat this as a trusted full-E1M1 oracle. The hash is documented, not enforced: using a different WAD or source changes the reference.
