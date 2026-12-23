@@ -115,5 +115,83 @@ the next tick requires arranging/interleaving bit glyphs for subsequent
 operations without an external decoder or a transcript-dependent expansion.
 The current adder consumes interleaved operands and produces contiguous
 result bits, so independent parallel additions do not demonstrate that
-feedback. No more-than-four-command E1M1 replay or engine comparison is
-claimed for this primitive.
+feedback. The separate recurrence experiment below addresses feedback for a
+simpler recurrence; it is not an E1M1 replay.
+
+## Factored in-font feedback
+
+`recurrence.py` builds another TTF with a **toy**, single-axis, two-register
+recurrence. It is not DOOM movement. After seed `^`, each ordinary character
+`w`, `s`, `.`, or `f` performs one tick:
+
+```
+momentum = signed32(momentum + (1 for w, -1 for s, 0 otherwise))
+position = signed32(position + momentum)
+```
+
+These are raw integer units (which can be viewed as 16.16 storage); thrust is
+not DOOM's, and neither friction nor the two-axis stopping rule is present.
+The default initial state is zero; `--x` and `--momentum` choose build-time
+initial values. There is no WAD dependency or map data in this experiment.
+There is no external arithmetic or decoder between ticks: the test decoder
+reads the resulting glyphs only after shaping finishes. Unrecognized input
+and commands beyond the font's configured tick budget remain unconsumed;
+`decode` rejects them. Glyph outlines are blank, so this is not an editor UI.
+
+The preserving-scan cell contract for other components is:
+
+* One root, then exactly 32 cells, least significant bit first, then one
+  ignorable `done` glyph per consumed tick. A stable cell `vXY` contains
+  position bit X and momentum bit Y, each 0 or 1. Thus the two lanes occupy
+  each cell jointly, rather than separate runs of operand glyphs.
+* On each tick, the root temporarily encodes the chosen operation and initial
+  momentum/position carries. A single left-to-right contextual scan reads
+  the preceding root or already-processed cell and replaces the next `vXY`
+  with a temporary cell containing its new X/Y and outgoing carries. A
+  cleanup pass restores stable `vXY` cells and the root. The next tick reads
+  those same cells; no per-command register block is expanded.
+* The tick is marked first as a **non-ignorable** pending glyph, then
+  converted to an ignorable consumed marker. This prevents a single lookup
+  from consuming multiple identical adjacent commands. GDEF mark handling and
+  `IgnoreMarks` are part of the contract.
+
+The `moving` backend keeps the earlier moving-carry implementation for
+comparison. Use `--method scan` to choose the preserving scan:
+
+```sh
+python3 motion_font/recurrence.py /some/temporary/directory/scan.ttf --method scan --ticks 128
+python3 motion_font/test_recurrence.py
+python3 motion_font/measure_recurrence.py --method scan
+python3 motion_font/measure_recurrence.py --method moving
+```
+
+Both backends passed the same four-bit exhaustive command sequences, signed
+32-bit boundary cases, and every prefix of 156 twelve-tick sequences in
+HarfBuzz. CoreText matched HarfBuzz and the exact reference on 65 sequences
+per backend. The scan backend also passed 28 full 128-tick sequences in both
+engines. These are API shaping tests, not editor tests.
+
+Example measurements on the environment recorded above (two sequences per
+size, so timings are indicative):
+
+| Backend | Tick budget | TTF bytes | GSUB lookups | HB ms/shape | HB / CoreText correct |
+|:---|---:|---:|---:|---:|:---|
+| moving | 32 | 31,860 | 2,305 | 0.418 | 2/2 each |
+| scan | 32 | 31,348 | 673 | 0.165 | 2/2 each |
+| moving | 64 | 60,596 | 4,609 | 0.943 | 2/2 each |
+| scan | 64 | 59,956 | 1,345 | 0.345 | 2/2 each |
+| scan | 128 | 117,176 | 2,689 | 0.747 | 2/2 each |
+
+The scan is one *contextual traversal* per tick, not one compiled lookup:
+fontTools emits additional helper lookups, for 1 + 21 per tick in this
+build. Tick budget is unrolled at font generation and file size scales
+linearly; 128 is the generator's current explicit cap, not an established
+shaper limit. A command beyond the budget is not computed. The 128-tick
+tests do not prove arbitrary editor compatibility or full-game scalability.
+
+For a future exact grounded DOOM path, `p_mobj.c` defines friction as
+`0xe800`, and upstream `m_fixed.c` multiplies in `long long` and shifts by
+16. On the tested arithmetic-right-shift platform this is `(29*v) >> 5`,
+with a widened signed product. The upstream stop condition checks **both**
+axes against `0x1000` and requires no forward or sideways input. Neither
+that operation nor its map/actor conditions have been implemented here.

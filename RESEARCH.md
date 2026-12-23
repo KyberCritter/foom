@@ -53,6 +53,10 @@ The [byte-coordinate routing font](bsp/AXIS_BYTES.md) accepts signed 32-bit
 16.16 coordinates. It matched the original routine on 9,282 routes in each
 shaper. Its 688 lookups route through all 172 axis-aligned nodes and stop
 explicitly at a leaf or one of the 64 unresolved diagonal nodes.
+The [diagonal circuit](bsp/DIAGONAL_BITS.md) matched 327 cases on each of four
+diagonal nodes in both shapers, including wrapped coordinates and ties in
+the separately shifted products. Those nodes share coefficients of ±16.
+The circuits are not part of the axis route; 60 other diagonals remain.
 
 ## Near-spawn movement
 
@@ -72,8 +76,10 @@ command remains unconsumed. Neither experiment tests a playable level.
 The [extended engine oracle](oracle/README.md) adds turn, strafe, and use
 commands. A typed test opens a door, collects armor, uses ammunition, and
 records enemy damage and a kill. A separate test observes player death.
-These are native engine results used as a reference for the font. No
-start-to-exit transcript has been verified yet.
+The [full-level engine regression](oracle/test_e1m1.py) completed E1M1 on
+Hurt Me Plenty at tick 1,774, with three kills and 27 health. Two fresh
+replays matched exactly. The test rejects cheats, death, rebirth and any
+post-exit tick. These native engine results are a reference for the font.
 
 The [factored GSUB adder](motion_font/README.md#factored-arithmetic-follow-up)
 adds signed 32-bit values with separate bit and carry glyphs; HarfBuzz passed
@@ -83,6 +89,10 @@ CoreText returned the input glyphs unchanged. HarfBuzz completed 8,000 words
 and the Python binding reported an error at 10,000. Those are observations
 for valid adder inputs through the APIs; they are not editor limits.
 The adder has not yet been connected to friction or tick-to-tick feedback.
+The [preserving-scan recurrence](motion_font/README.md#factored-in-font-feedback)
+then demonstrated feedback with an in-font register block: 28 sequences of
+128 ticks passed in both shapers. It models toy thrust and position updates.
+It does not yet implement DOOM thrust, friction, stopping, or collision.
 
 ## First-person viewport
 
@@ -91,9 +101,13 @@ columns from locally supplied E1M1 geometry. It matched the compiler on
 2,304 shaped columns in each of HarfBuzz and CoreText across 72 represented
 position/heading pairs. An independent geometry check agreed on all 2,304
 nearest-ray distances for the same wall subset. That subset excludes
-two-sided walls and doors. The glyph tests do not establish color rendering,
-original DOOM visibility, or live editor behavior. This font does not yet
-take typed movement commands.
+two-sided walls and doors. In the integrated font, `^w..` drives the
+four-tick motion graph directly to the viewport in the same GSUB pipeline.
+All 341 bounded inputs matched in both shapers, and 34 prefix checks matched
+the native engine's near-spawn position and momentum. `^w` and `^w..`
+differed by 11 columns and 1,920 pixels in an offscreen CoreText raster.
+The geometry is still approximate. Fixed heading, no doors or actors,
+and a four-tick cap prevent gameplay; live editor behavior was not tested.
 
 ## AAT state-table alternative
 
