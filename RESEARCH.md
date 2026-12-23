@@ -214,6 +214,98 @@ sequence exposed a separate limit: at 14 `s` ticks, raw Graphite2 returned
 advance `-2496`, while HarfBuzz's Graphite2 adapter returned `-3192`.
 No editor or non-macOS host was tested for this probe.
 
+## Additional component probes
+
+- **E1M1 line-151 door collision ([`collision_font/`](collision_font/README.md)):**
+  Encodes a fixed-point candidate move against E1M1 linedef 151 (sector 4
+  normal door, `x ∈ [97517568, 100663295]`, contact `99614720`, integer door
+  ceiling height `0..68`, player height `56`) in stock GSUB `liga` lookups
+  (1,115 glyphs, 33,808 bytes). Passed 284 HarfBuzz/CoreText cases (`liga=0`
+  remained unreduced) and matched native DOOM `P_TryMove` on all 234 in-range
+  cases. Single vertical midpoint only; not a general collision engine.
+- **Compact BSP diagonal deltas & carry scans (`bsp/delta_scan.py`, `bsp/carry_scan.py`):**
+  `delta_scan.py` selects signed-wrap 32-bit X/Y deltas for all 64 diagonal
+  E1M1 BSP nodes using node-selected bit flips and a compact carry scan,
+  passing 3,072 cases across both HarfBuzz and CoreText (with native side
+  cross-checks). `carry_scan.py` verifies a 48-bit carry scan across 1,127
+  cases in both HarfBuzz and CoreText.
+- **Bounded turning/strafe & grounded viewport (`motion_font/turning_grounded.py`, `view_font/grounded_view.py`):**
+  `turning_grounded.py` extends bounded 8-tick grounded GSUB motion with
+  `q/e` turning (5 headings around spawn) and `a/d/A/D` strafing derived from
+  `DOOM1.WAD` and `tables.c`. `grounded_view.py` appends a 64-bin Y-position
+  viewport classifier onto the unchanged 8-tick persistent `grounded.py`
+  register font (229,164 bytes, 3,436 glyphs), matching HarfBuzz and CoreText
+  on all 89 prefixes (2,848 columns) and `oracle/run` on 104 prefix checks
+  (fixed heading, X ignored within 597 raw units, 128-unit Y window).
+- **Connected enemy scene & independent world lanes (`enemy_font/scene_build.py`, `world_font/`):**
+  `enemy_font/scene_build.py` couples a pistol lane and a zombieman lane with
+  the shared DOOM RNG index inside stock GSUB `calt`; `enemy_font/test_scene.py`
+  verified 47 scenes tick-by-tick against native DOOM routines, HarfBuzz, and
+  CoreText (covering shots, spread, pain, and death). `world_font/` combines
+  independent sector-4 door and pistol lanes using `UseMarkFilteringSet` across
+  60+ mixed sequences in HarfBuzz and CoreText.
+
+## Live GUI editor typing (Linux LibreOffice Writer)
+
+In the same isolated Ubuntu 24.04.5 arm64 environment, unmodified LibreOffice
+Writer 24.2.7.2 was driven inside an isolated Xvfb `:99` + openbox GUI session
+with `xdotool` and `xclip` using the 74,596-byte `E1M1 Integrated Probe` font
+(SHA-256 `91acb162d06a2c6c707969a6e989d092b59cc2e8ecdcf29f2367875e71e2fa69`).
+All **15/15** evidence checks passed in
+[`editor_linux/results/linux_libreoffice_writer_live_gui.json`](editor_linux/results/linux_libreoffice_writer_live_gui.json),
+confirming live character typing changes the rendered viewport, Backspace
+restores the exact previous viewport (0 differing pixels vs. the earlier
+snapshot), clearing yields a blank page, fresh retyping matches, and clipboard
+pasting matches live typing in both saved ODT text and rendered pixels.
+
+## Single-lookup coupled multi-lane GSUB (`coupled_probe/`)
+
+The [coupled multi-lane FST probe](coupled_probe/README.md) replaces separate
+per-lane passes with a single left-to-right `TickStep` `ChainContextSubst`
+Format 3 lookup reading both prior-tick and already-updated current-tick lane
+slots via glyph classes. A 6-lane prototype (`pos`, `door`, `weapon`, `enemy`,
+`pickup`, `hp`) uses 88 lane-state glyphs instead of 1,531,200 Cartesian
+states (20,916 bytes, 93 total GSUB lookups, 339 `TickStep` subtables).
+
+- Passed 257 prefix checks and 25 random fuzz runs in both HarfBuzz and
+  CoreText, plus 32-column `RenderFinal` output verification.
+- Scaling is linear (~3.2 µs/tick HarfBuzz, ~9.1 µs/tick CoreText).
+- **HarfBuzz** succeeded through **32,000 ticks** (192,001 expanded glyphs,
+  101.33 ms) with no truncation.
+- **CoreText** revealed a hard cap of exactly **10,240 input characters**
+  (`10 × 1024`) per shaping run — independent of `MultipleSubst` expansion
+  factor — yielding **10,239 ticks** after `^` (~5.8× the 1,774-tick native
+  E1M1 run).
+- `HideNonFinal` delete mode (`NULL`) emits a leading `<GID:65535>` sentinel in
+  CoreText; replacing hidden glyphs with zero-advance `blank` yields identical
+  output in both shapers.
+
+## Playable FOOM E1M1 font (`e1m1_font/`)
+
+Applying the single-lookup coupled architecture to local `DOOM1.WAD` data,
+`e1m1_font/build.py` compiles a complete playable E1M1 OpenType font under
+default-enabled `liga`:
+
+- **12 coupled lanes:** `Cell` (63 WAD-verified cells + `c_win`), `Heading`
+  (8 directions), 3 progression doors (sectors 4, 76, 81), 3 pickups (Health
+  Bonus #31, Shells #43, Medikit #19), pistol (`ready`/`fire`/`cool` + ammo
+  0–15), 4 enemies (Zombiemen #87/#10, Imps #16/#63), and player `HP` (0–12,
+  with death freeze at `hp_0` and exit switch linedef 330 → `c_win`).
+- **Rendering:** 32-column deduplicated COLRv0 + monochrome `glyf` raycaster
+  (fixed 1,024-unit line advance) with door-aware zero-advance overlays for
+  doors, pickups, enemies, pistol/muzzle flash, HUD HP/ammo bars, and
+  DEAD/WIN banners.
+- **Metrics & speed:** 1,098,952 bytes (~1.05 MiB), 11,418 glyphs, 640 GSUB
+  lookups, deterministic SHA-256
+  `eff55d0163575851517471942fcf58e147c95a59a4ff7f1bcc192dc30dade86b` (1.48 s
+  build). Full 89-tick playthrough shapes in ~2.7 ms in HarfBuzz and ~6.4 ms
+  in CoreText.
+- **Honest scope:** Gameplay runs on a **discrete, WAD-verified 63-cell
+  navigation graph** with 8 headings and quantized timers/combat — not
+  continuous 16.16 fixed-point DOOM physics, subsector rendering, or full
+  enemy AI. The font is built locally via `build_release.py` and is not
+  committed to the repository.
+
 ## Release evidence
 
 Independent original project work is credited to Scott Ratchford under the

@@ -8,3 +8,4 @@
 *.woff2
 __pycache__/
 .venv/
+dist/
