@@ -12,6 +12,12 @@ state change is the existing `motion_font` transition for one of up to four
 typed commands after `^`. No font is checked in; build and test outputs go to a
 temporary directory only.
 
+This directory also holds reusable **prepared-RTF** probes for checking the
+separate integrated E1M1 font from `view_font/` in unmodified TextEdit. That
+section records exactly what was observed in the editor, what was not tested
+(live typing, paste, and editing), and why. The integrated font remains owned
+by `view_font/`; these probes only read it and build it into temporary output.
+
 Original code here is MIT licensed, copyright 2026 Scott Ratchford
 ([LICENSE](LICENSE)). `motion_font/` is used read-only and retains its own MIT
 license and notes about DOOM source (GPLv2) and WAD terms; generated fonts must
@@ -164,7 +170,7 @@ The suite builds everything under `tempfile.TemporaryDirectory` and covers:
 
 Observed on **2026-12-23** in a private temporary directory: Python 3.15.3,
 fontTools 4.69.1, uharfbuzz 0.57.0, Pillow 13.0.0 (FreeType 2.14.3), Swift
-6.4.4, macOS 27.3 (build 26C62). Result: **10 tests ran, 10 passed** (4.8 s).
+6.4.4, macOS 27.3 (build 26C62). Result: **10 tests ran, 10 passed** (about 5 s).
 The five CoreText PNG evidence hashes were:
 
 | Case | Shaped glyphs | Bitmap | PNG SHA-256 |
@@ -286,6 +292,209 @@ the attempt: session-registering a font directly from the temporary work
 directory did not render in TextEdit (it showed missing-glyph boxes), whereas
 placing the temporary font in `~/Library/Fonts` before session registration
 did; use the normal user Fonts location or Font Book for manual testing.
+
+## Integrated E1M1 viewport in TextEdit (prepared RTF, not typing)
+
+The separate committed builder `view_font/integrated.py` compiles movement and
+the 32-column E1M1 viewport into one font (family **E1M1 Integrated Probe**,
+Regular, PostScript `E1M1IntegratedProbe`). The scripts in this directory can
+check that font in the normal system TextEdit **without editing `view_font/`**.
+This check is deliberately labelled as **prepared RTF host rendering**. It is
+not evidence of live typing, paste, editing, or gameplay.
+
+### Reusable editor probes
+
+- `motion_display/textedit_probe.py` renders one prepared RTF in a freshly
+  launched TextEdit instance and captures its window. Before doing anything it
+  refuses to run if any TextEdit process is open, if
+  `~/Library/Fonts/<PostScriptName>.ttf` already exists, or if any target
+  RTF/PNG/`evidence.json` path already exists. It claims the Fonts directory
+  only when it creates it, creates the temporary font with
+  `O_CREAT|O_EXCL` (plus `O_NOFOLLOW` where available), and records the
+  device/inode from `fstat`. It registers that exact file with CoreText at
+  session scope, then asks AppKit's `NSWorkspace.open(...,
+  createsNewApplicationInstance: true)` for a **new** TextEdit instance. A
+  helper process holds that returned `NSRunningApplication` object. The probe
+  accepts only a layer-0 window whose `kCGWindowOwnerPID` equals the returned
+  PID **and** whose title exactly equals the prepared RTF filename.
+  Cleanup sends a line to the helper, which calls normal `terminate()` on that
+  held instance and waits for `isTerminated`; there is no PID scanning, no
+  signal, and no forced SIGKILL fallback. If termination is not confirmed the
+  probe reports failure and leaves the instance alone. It then unregisters the
+  font, unlinks the temporary font only if the path still has the recorded
+  device/inode, and removes `~/Library/Fonts` only if it created that empty
+  directory. RTF, PNG placeholder, and `evidence.json` are claimed with
+  exclusive creation so existing evidence is never overwritten. It never
+  sends keyboard events or AppleEvents, never uses the clipboard, and never
+  changes app preferences.
+- `motion_display/check_integrated_textedit.py` refuses a non-empty `--out`
+  directory, builds `view_font/integrated.py` read-only in a private temporary
+  directory, publishes the font into `--out` with `O_CREAT|O_EXCL`, and runs
+  the probe three times (a two-paragraph 256 pt `^w` / `^w..` document and
+  separate 512 pt `^w` and `^w..` documents). It reads all 32 wall intervals
+  per column back out of the 512 pt screenshots and compares them with
+  HarfBuzz shaping of the generated font. It aborts if any probe reports an
+  unclean exit or unconfirmed cleanup.
+- `motion_display/editor_host.swift` provides the small CoreText/CoreGraphics
+  helpers for session font registration, font lookup, window listing, and
+  no-prompt trust/AppleEvents preflights.
+
+Run the integrated check from the repository root with the same temporary
+environment as above:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 "$WORK/venv/bin/python" \
+  motion_display/check_integrated_textedit.py --out "$WORK/integrated-check"
+```
+
+For a single prepared RTF:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 "$WORK/venv/bin/python" motion_display/textedit_probe.py \
+  "$WORK/e1m1-integrated.ttf" --out "$WORK/textedit-one" \
+  --ps-name E1M1IntegratedProbe --family "E1M1 Integrated Probe" \
+  --line '^w..' --size-pt 512 --background white --name prepared-wdots-512pt
+```
+
+Both commands need macOS, Swift, screen-capture permission, `fonttools`,
+`uharfbuzz`, and `pillow`; the integrated check also needs the repository's
+`DOOM1.WAD`, DOOM source tables, and BSP modules used by `integrated.py`.
+
+### Evidence actually observed (2026-12-23)
+
+Environment: macOS 27.3 (build 26C62), unmodified system TextEdit 1.21, Swift
+6.4.4, Python 3.15.3, fontTools 4.69.1, uharfbuzz 0.57.0. The probe reported
+`AXIsProcessTrusted=false` and `CGPreflightScreenCaptureAccess=true`; after
+TextEdit was running, `AEDeterminePermissionToAutomateTarget(...,
+askUserIfNeeded: false)` returned `-1744`
+(`errAEEventWouldRequireUserConsent`). No consent was requested.
+
+The current `view_font/integrated.py` at test time printed:
+
+```text
+ticks=4 graph_states=121 coordinates=81 selectors=2592 outlines=167 bytes=74596
+```
+
+and produced a 74,596-byte font with SHA-256
+`91acb162d06a2c6c707969a6e989d092b59cc2e8ecdcf29f2367875e71e2fa69`. The
+`view_font/integrated.py` source used for that build has SHA-256
+`0bfd1c5ffb12238ba8d07ad6d55fa24d5f13672b0bbbdd2aae64c4a9ed5328af`. (These
+are the observed numbers from the sector-portal version present in
+`view_font/` during this run, not the older 58-outline values quoted in the
+earlier view-font README text.) Running the view-font suite read-only at the
+same time also passed: `HarfBuzz prefixes=341`, `CoreText prefixes=341`,
+`changed_columns=26`, `engine_oracle prefix_checks=34`, and offscreen
+`CoreText bitmap ... differing_pixels=1456`.
+
+The probe created `~/Library/Fonts/E1M1IntegratedProbe.ttf` with exclusive
+open (recording device 16777231 and inodes 2384762, 2384794, and 2384832 for
+the three runs), opened prepared RTFs (no text was typed or pasted) through
+`NSWorkspace.open` with new-instance creation, and captured only a layer-0
+window whose owner PID and title matched the helper-held
+`NSRunningApplication` and the prepared RTF filename. Observed results:
+
+| Prepared RTF | Font size | Screenshot size | PNG SHA-256 |
+| --- | --- | --- | --- |
+| `prepared-w-vs-wdots.rtf` (`^w`, then `^w..`) | 256 pt | 1264×1068 | `b438930c07f9ec90581f9bb99a93f90f9e7bbf7633e63de1b32fa2f1cb049c5b` |
+| `prepared-w-512pt.rtf` (`^w`) | 512 pt | 1264×1068 | `a0e4cb11e91a114446f95ae43dc8802dca3d1fe1ddc2d5dc0cd36283412477da` |
+| `prepared-wdots-512pt.rtf` (`^w..`) | 512 pt | 1264×1068 | `93861997fb8b09f95d9470a6fd73e1e55cc43c32a1ea37e96b9541d6fbd3ad73` |
+
+Each captured layer-0 TextEdit window was named `prepared-*.rtf` and reported
+bounds of 588×490 points; the helper returned owned PIDs 92109, 92124, and
+92143 (window IDs 5945, 5949, and 5951), which exactly matched the captured
+window owner PIDs. The 512 pt windows show TextEdit's vertical scroller, which
+is why those screenshot hashes changed from the earlier `open -n` capture;
+viewport geometry and decoded columns are unchanged.
+
+- TextEdit showed both viewports in full colour in the combined 256 pt window
+  and showed visibly different first-person columns between the top (`^w`) and
+  bottom (`^w..`) viewports. Each viewport is only 1 em wide by 0.5 em tall, so
+  it is tiny at normal text sizes; 256–512 pt is needed for inspection.
+- The two 512 pt TextEdit screenshots differ in **4,672 pixels inside the
+  1024×512-pixel viewport** (7,151 pixels across the whole captured window).
+- Decoding the TextEdit screenshots at 512 pt (one pixel per font unit)
+  recovered **all 32 columns with zero mismatches** against the HarfBuzz-shaped
+  `wall_*` glyph contours for both inputs. Eighteen columns per input contain
+  multiple wall intervals (portal openings); all intervals were decoded and
+  matched, not just a single silhouette per column.
+- `^w` and `^w..` differ in **26 of 32 columns**: `[1, 4, 5, 6, 7, 8, 9, 10, 11,
+  12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 29]`
+  (zero-based from the left). The most visible changes include column 4, whose
+  wall interval changes from `(213, 288)` to `(161, 328)`, and column 27, from
+  `(183, 327)` to `(161, 328)`; the remaining changed columns mostly shift
+  their wall openings/tops by one font unit. At 256 pt some one-unit changes
+  round to the same screenshot pixel, so the combined screenshot visibly
+  differs in fewer columns than the 26-column shaping result; the 512 pt pair
+  resolves them.
+- Cleanup after each of the three launches reported normal termination of the
+  exact held instance: `owned_app_termination: {attempted: true, pid:
+  92109/92124/92143, terminateRequested: true, isTerminated: true}`. Each run
+  also reported `UNREGISTERED true`, `temporary_font_removed: true` with note
+  `unlinked only after device/inode matched`, `fonts_dir_removed: true`,
+  `lookup_after_unregister: ["Helvetica", "Helvetica"]`, and `cleanup.ok:
+  true`. No signal, SIGKILL, or PID-based fallback was sent to TextEdit, and no
+  test font or TextEdit process remained.
+- Boundary checks of the ownership rules: pointing the probe at an existing
+  evidence sentinel (`evidence.json` containing `USER-SENTINEL`) exited 1
+  without modifying it; placing a competing
+  `~/Library/Fonts/E1M1IntegratedProbe.ttf` sentinel exited 1 without
+  modifying or deleting it. Reusing the non-empty evidence directory with
+  `check_integrated_textedit.py` exited 1 (`refusing to reuse non-empty
+  evidence directory`).
+
+Evidence files (temporary, not checked in) were written under the current
+session's
+`/private/var/folders/m4/t01232h92j912dnvygqlk0440000gn/T/opencode/motion_display_work/integrated/final_owned/`:
+`summary.json`, `combined256/prepared-w-vs-wdots.png`,
+`w512/prepared-w-512pt.png`, `wdots512/prepared-wdots-512pt.png`, and their
+`evidence.json` files and RTFs. The temporary font built there has the SHA-256
+above; the three RTFs are 370, 302, and 304 bytes respectively and contain only
+the prepared text, font table, and paragraph controls.
+
+### What this does and does not establish
+
+**Actually observed:** unmodified TextEdit loaded the generated integrated
+font, applied its GSUB transitions to pre-entered `^w` and `^w..`, and drew two
+different, non-blank, colour COLRv0 viewports whose screenshot columns match
+the shaped font outlines exactly at 512 pt. This is host rendering of those two
+bounded results.
+
+**Not tested here:** key-by-key typing, retyping a fresh window, paste, live
+Backspace, cursor movement inside a ligature, or editing across a state change.
+AX is untrusted and the AppleEvents preflight says consent would be required,
+so the probe did not generate key events, drive System Events, or trigger a
+permission dialog. The prepared RTF check therefore must not be reported as an
+actual interactive editing test.
+Also not established: gameplay, collision, actors, doors, firing, turning,
+variable heading, more than four commands, line wrapping, or cross-platform
+behaviour. The viewport is a static visual computed by GSUB for one bounded
+input state; two different screenshots are not evidence that a game can be
+played.
+
+### Manual typing check for the integrated font
+
+1. Build the font to a temporary path with `PYTHONDONTWRITEBYTECODE=1
+   "$WORK/venv/bin/python" view_font/integrated.py "$WORK/e1m1-integrated.ttf"`.
+   Quit TextEdit first, then make the font temporarily available using Font
+   Book (or copy it to `~/Library/Fonts/` and relaunch TextEdit).
+2. Open a new TextEdit document, select **E1M1 Integrated Probe / Regular**,
+   and set the size to **512 pt** (preferred for one viewport; use 256–320 pt
+   if comparing two lines in one window). Type exactly `^w` and pause: one
+   coloured 32-column viewport should appear, 1 em wide by 0.5 em tall.
+3. Type `.` and pause, then type `.` again. After the second dot the viewport
+   should change to the `^w..` view; the two 256 pt rows above are the prepared
+   reference, and 26 columns must differ as listed above. In particular,
+   column 4 changes from the shorter wall interval `(213, 288)` to the taller
+   `(161, 328)`, so the left wall block becomes taller and extends one column
+   further left toward the floor.
+4. Press Backspace once (text `^w.`): the viewport should update again; press
+   Backspace once more (`^w`): it should match the original `^w` view. Use
+   fresh documents for `^` and `^wwww` to compare other bounded states; a fifth
+   command (`^wwwww`) is not simulated and should remain a small visible marker
+   after the viewport.
+5. Clean up: close the test document without saving, remove the test font from
+   Font Book or `~/Library/Fonts/`, reopen TextEdit or confirm the family is
+   gone, and delete `"$WORK"`.
 
 ## Limitations
 
