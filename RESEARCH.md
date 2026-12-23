@@ -75,9 +75,10 @@ This was a direct shaping test and did not use E1M1 data or an editor.
 
 ## Release evidence
 
-The supplied [id Software engine source](https://github.com/id-Software/DOOM)
-has a GPLv2 license. The WAD is separate game data, not covered by that engine
-license.
+Independent original project work is credited to Scott Ratchford under the
+[MIT License](LICENSE). The separately supplied
+[id Software engine source](https://github.com/id-Software/DOOM) has a GPLv2
+license. The WAD is separate game data, not covered by that engine license.
 
 Debian's [shareware WAD copyright file](https://sources.debian.org/src/doom-wad-shareware/1.9.fixed-4/debian/copyright/)
 quotes John Carmack's clarification that the shareware WAD is freely
