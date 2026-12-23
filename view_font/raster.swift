@@ -3,7 +3,7 @@ import Foundation
 import CoreText
 import CoreGraphics
 
-guard CommandLine.arguments.count == 2,
+guard (CommandLine.arguments.count == 2 || CommandLine.arguments.count == 4),
       let provider = CGDataProvider(filename: CommandLine.arguments[1]),
       let graphicsFont = CGFont(provider) else { fatalError("font path") }
 let font = CTFontCreateWithGraphicsFont(graphicsFont, 512, nil, nil)
@@ -22,7 +22,9 @@ func render(_ text: String) -> [UInt8] {
     }
     return pixels
 }
-let a = render("^w"), b = render("^w..")
+let first = CommandLine.arguments.count == 4 ? CommandLine.arguments[2] : "^w"
+let second = CommandLine.arguments.count == 4 ? CommandLine.arguments[3] : "^w.."
+let a = render(first), b = render(second)
 var nonzeroA = 0, nonzeroB = 0, different = 0
 var colors = Set<UInt32>()
 for i in stride(from: 0, to: a.count, by: 4) {
@@ -33,5 +35,5 @@ for i in stride(from: 0, to: a.count, by: 4) {
         colors.insert(UInt32(b[i]) << 24 | UInt32(b[i+1]) << 16 | UInt32(b[i+2]) << 8 | UInt32(b[i+3]))
     }
 }
-print("CoreText bitmap ^w_nontransparent=\(nonzeroA) ^w.._nontransparent=\(nonzeroB) differing_pixels=\(different) ^w.._colors=\(colors.count)")
+print("CoreText bitmap \(first)_nontransparent=\(nonzeroA) \(second)_nontransparent=\(nonzeroB) differing_pixels=\(different) \(second)_colors=\(colors.count)")
 if nonzeroA == 0 || nonzeroB == 0 || different == 0 { exit(1) }

@@ -43,13 +43,23 @@ def build(path, ceilings=None):
     # Selectors encode only coordinates and column number, not momentum or transcript.
     mapping = {(i, c): project(world, pos, spawn[2], c, ceilings)[0]
                for i, pos in enumerate(positions) for c in range(N)}
+    state_cameras = {name: pos_index[state[:2]] for layer in layers for state, name in layer.items()}
+    shape_name = compile_font(path, layers, edges, positions, mapping, state_cameras, COMMANDS)
+    return initial, trig, layers, positions, mapping, shape_name
+
+
+def compile_font(path, layers, edges, cameras, mapping, state_cameras, commands,
+                 family='E1M1 Integrated Probe', ps_name='E1M1IntegratedProbe'):
+    """Shared font construction; camera mapping is computed by the caller."""
     shapes = sorted(set(mapping.values()))
     shape_name = {s: f'wall_{i}' for i, s in enumerate(shapes)}
     states = [name for layer in layers for name in layer.values()]
-    coords = [f'pos{i}' for i in range(len(positions))]
-    selectors = [f'pick{i}_{c}' for i in range(len(positions)) for c in range(N)]
-    names = (['.notdef', 'sky', 'floor'] + [f'cmd{ord(c)}' for c in COMMANDS]
+    coords = [f'pos{i}' for i in range(len(cameras))]
+    selectors = [f'pick{i}_{c}' for i in range(len(cameras)) for c in range(N)]
+    names = (['.notdef', 'sky', 'floor'] + [f'cmd{ord(c)}' for c in commands]
              + states + coords + selectors + list(shape_name.values()))
+    if len(names) > 65535:
+        raise ValueError(f'too many glyphs for TrueType: {len(names)}')
     glyphs = {name: rect(0, 0, 0, 0) for name in names}
     glyphs['sky'] = rect(0, HORIZON, W, HEIGHT)
     glyphs['floor'] = rect(0, 0, W, HORIZON)
@@ -63,11 +73,11 @@ def build(path, ceilings=None):
         glyphs[name] = pen.glyph()
     fb = FontBuilder(1024, isTTF=True)
     fb.setupGlyphOrder(names)
-    fb.setupCharacterMap({ord('^'): 'state0_0', **{ord(c): f'cmd{ord(c)}' for c in COMMANDS}})
+    fb.setupCharacterMap({ord('^'): 'state0_0', **{ord(c): f'cmd{ord(c)}' for c in commands}})
     metrics = {name: (0, 0) for name in names}
     for name in shape_name.values(): metrics[name] = (W, 0)
     # A fifth supported command remains unconsumed and is visible after the view.
-    for c in COMMANDS:
+    for c in commands:
         name = f'cmd{ord(c)}'
         metrics[name] = (W, 0)
         glyphs[name] = rect(4, 0, W-4, 30)
@@ -75,9 +85,9 @@ def build(path, ceilings=None):
     metrics['.notdef'] = (W, 0)
     fb.setupHorizontalMetrics(metrics)
     fb.setupHorizontalHeader(ascent=HEIGHT, descent=0)
-    fb.setupNameTable({'familyName': 'E1M1 Integrated Probe', 'styleName': 'Regular',
-                       'uniqueFontIdentifier': 'E1M1 Integrated Probe 1',
-                       'fullName': 'E1M1 Integrated Probe Regular', 'psName': 'E1M1IntegratedProbe'})
+    fb.setupNameTable({'familyName': family, 'styleName': 'Regular',
+                       'uniqueFontIdentifier': family + ' 1',
+                       'fullName': family + ' Regular', 'psName': ps_name})
     fb.setupOS2(sTypoAscender=HEIGHT, sTypoDescender=0, usWinAscent=HEIGHT, usWinDescent=0)
     fb.setupPost(); fb.setupMaxp()
     fea = ['languagesystem DFLT dflt;', 'languagesystem latn dflt;', 'feature liga {']
@@ -87,11 +97,11 @@ def build(path, ceilings=None):
         fea.append(f'}} tick{i};')
     fea.append('lookup position {')
     for layer in layers:
-        for state, name in layer.items():
-            fea.append(f'sub {name} by pos{pos_index[state[:2]]};')
+        for name in layer.values():
+            fea.append(f'sub {name} by pos{state_cameras[name]};')
     fea.append('} position;')
     fea.append('lookup expand {')
-    for i in range(len(positions)):
+    for i in range(len(cameras)):
         fea.append(f'sub pos{i} by ' + ' '.join(f'pick{i}_{c}' for c in range(N)) + ';')
     fea.append('} expand;')
     fea.append('lookup column {')
@@ -104,7 +114,7 @@ def build(path, ceilings=None):
     fb.font['head'].created = fb.font['head'].modified = 2082844800
     fb.font.recalcTimestamp = False
     fb.save(path)
-    return initial, trig, layers, positions, mapping, shape_name
+    return shape_name
 
 
 def main():

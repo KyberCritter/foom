@@ -1,5 +1,86 @@
 # E1M1 column viewport probe
 
+## Turning and strafing combined font
+
+`turning.py` builds a second, independently named single font that includes
+both the earlier legacy movement path and native-style turning and strafing.
+Shape a fresh `^` followed by:
+
+- Up to **four** commands from `.`, `f`, `s`, `w`; or
+- Up to **three** commands from `.`, `f`, `s`, `w`, `q`, `e`, `a`, `d`.
+
+`q` turns left by +640 and `e` right by -640 in the oracle's `angleturn`
+units per tick; `a` and `d` apply sidemove -24 and +24, respectively. The
+underlying angle is Doom's unsigned 32-bit full circle, so a turn is
+`640 << 16`, or 3.515625 degrees. Each character is one action per tick;
+simultaneous turn and movement are not expressible. `.`, `f`, `s`, and `w`
+keep the earlier meanings, including `f` being movement-idle rather than
+functional firing. For example, `^qwa` turns, walks in the new direction,
+then strafes left. Heading is used in both movement and sector-aware
+projection, whose approximation limits remain those described below.
+
+If any of the first four commands uses `q/e/a/d`, a fourth command is
+**unconsumed** and appears as a small marker after the three-tick view.
+Legacy-only four-tick inputs remain supported; a fifth command is similarly
+unconsumed. Invalid input, text-run splitting, edits and gameplay remain
+unsupported. The single-font graph tracks `(x,y,momx,momy,angle)` plus a
+legacy eligibility bit, not transcripts. After the final transition it
+discards momentum, selects `(x,y,angle)`, expands to per-column selectors,
+and substitutes reusable sector-aware column glyphs. No external runtime
+renderer or input rewriting is used.
+
+From the repository root, with the dependencies and local inputs described
+below:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 view_font/turning.py "$TMPDIR/e1m1-turn.ttf"
+MOTION_ORACLE=oracle/run PYTHONDONTWRITEBYTECODE=1 python3 -u view_font/test_turning.py
+PYTHONDONTWRITEBYTECODE=1 python3 -u view_font/measure_turning.py
+```
+
+On macOS, fontTools 4.69.1 and uharfbuzz 0.57.0, the tests reported:
+
+```text
+font bytes=328600 glyphs=12654 layer_states=[1, 7, 46, 296, 81] cameras=345 selectors=11040 outlines=827
+HarfBuzz prefixes=841 exact_columns=26912 mismatches=0 fresh_reshape_mismatches=0
+^q vs ^e changed_columns=32
+overflow=unconsumed_command_marker cases=4
+legacy_model_and_columns prefixes=341 mismatches=0
+CoreText prefixes=841 exact_columns=26912 mismatches=0
+engine_oracle transcripts=17 prefix_checks=63 state_and_angle_mismatches=0 column_mismatches=0
+CoreText bitmap ^q_nontransparent=131072 ^e_nontransparent=131072 differing_pixels=8912 ^e_colors=7
+```
+
+All 841 supported strings were reshaped in fresh buffers, with each column
+compared to the calculated camera's primitive and with exact CoreText versus
+HarfBuzz glyph agreement. All 341 legacy strings also matched the earlier
+movement model and sector-column geometry. The engine test checks all 63
+prefixes of 17 representative strings against actual Doom `(x,y,momx,momy,
+angle)`, then compares the font's columns with those selected by the
+engine-reported camera. It is not a native-renderer image comparison. As
+before, the reduced model assumes unobstructed grounded motion with no
+external forces; collisions, variable height, enemies and arbitrary other
+inputs are not modeled. The bitmap test is offscreen and does not establish
+editor behavior. With `MOTION_ORACLE` unset the engine check is skipped, and
+the CoreText checks require macOS.
+
+The shorter extended limit is an explicit **implementation bound**, not a
+general proof that four-tick turning is impossible in fonts. With the
+current one-glyph-per-camera-column selector layout, the uniform four-tick
+eight-command graph measured:
+
+```text
+layer_states=[1, 7, 45, 291, 1881] cameras=1881 selectors=60192 base_glyphs=64309 outline_budget=1226
+exceeded_true_type_glyph_limit_at_camera=890 outlines_at_least=1227 minimum_glyphs=65536
+```
+
+`measure_turning.py` stops when its lower bound exceeds the 65,535-glyph
+TrueType limit; it does not build that oversized font or establish a shaper's
+runtime limit. A different factored layout could change this result. The
+turn model uses movement equations and the fine-angle table from the local
+upstream Doom source; see the GPLv2 and WAD caveats below. No generated font
+or map-derived data is checked in.
+
 ## Integrated movement and viewport
 
 `integrated.py` builds a **single font** that shapes ordinary text such as
