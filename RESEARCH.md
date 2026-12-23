@@ -56,7 +56,12 @@ explicitly at a leaf or one of the 64 unresolved diagonal nodes.
 The [diagonal circuit](bsp/DIAGONAL_BITS.md) matched 327 cases on each of four
 diagonal nodes in both shapers, including wrapped coordinates and ties in
 the separately shifted products. Those nodes share coefficients of ±16.
-The circuits are not part of the axis route; 60 other diagonals remain.
+The [generic diagonal and hybrid experiments](bsp/GENERIC_ROUTE.md) also
+matched DOOM on five non-power-of-two coefficient pairs (367 cases each in
+both shapers). A combined font routed through the axis nodes and one generic
+diagonal in 734 tests; it still stops at the other 63 diagonals. A census
+showed that combining separate circuits for all diagonals would exceed
+OpenType's glyph and lookup counts. A shared circuit remains unverified.
 
 ## Near-spawn movement
 
@@ -93,6 +98,21 @@ The [preserving-scan recurrence](motion_font/README.md#factored-in-font-feedback
 then demonstrated feedback with an in-font register block: 28 sequences of
 128 ticks passed in both shapers. It models toy thrust and position updates.
 It does not yet implement DOOM thrust, friction, stopping, or collision.
+The [signed friction scan](motion_font/README.md#signed-friction-scan-and-feedback)
+matched upstream `FixedMul` for 20,673 values. Both shapers applied its
+unconditional friction feedback through 112 tested steps. With the
+120-step font, HarfBuzz left even the seed unprocessed; CoreText passed the
+sample. The cause remains unknown. The two-axis stopping rule, thrust, and
+position updates have not been combined with the friction scan.
+
+## Dynamic door
+
+The [sector-4 door font](door_font/README.md) applies opening, holding,
+closing, and reversal during shaping. Six typed sequences provided 1,125
+prefix comparisons with the native engine; every ceiling height matched.
+CoreText matched HarfBuzz on six sequences. `u` represents a successful use
+at the correct location, and the font does not check range, collision, or
+obstruction. The door is separate from the movement viewport.
 
 ## First-person viewport
 
