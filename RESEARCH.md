@@ -61,7 +61,12 @@ matched DOOM on five non-power-of-two coefficient pairs (367 cases each in
 both shapers). A combined font routed through the axis nodes and one generic
 diagonal in 734 tests; it still stops at the other 63 diagonals. A census
 showed that combining separate circuits for all diagonals would exceed
-OpenType's glyph and lookup counts. A shared circuit remains unverified.
+OpenType's glyph and lookup counts. A [shared circuit](bsp/SHARED_STAGES.md)
+then routed two consecutive diagonal nodes in one font and matched the
+native routine in 462 cases on both shapers. It shares output-gate lookups
+but duplicates each stage's contextual schedule. The E1M1 tree has at most
+18 visits along a structural path and at most 11 diagonal visits; this
+does not show that the general staged circuit meets the lookup limits.
 
 ## Near-spawn movement
 
@@ -103,7 +108,11 @@ matched upstream `FixedMul` for 20,673 values. Both shapers applied its
 unconditional friction feedback through 112 tested steps. With the
 120-step font, HarfBuzz left even the seed unprocessed; CoreText passed the
 sample. The cause remains unknown. The two-axis stopping rule, thrust, and
-position updates have not been combined with the friction scan.
+position updates were then combined with widened friction in the
+[eight-tick movement font](motion_font/README.md#eight-tick-composed-grounded-movement).
+All 104 checked prefixes matched the native engine, and both shapers agreed
+on 81 distinct prefixes. A ninth command remains unconsumed. This font keeps
+a fixed heading and does not detect or simulate collisions or actors.
 
 ## Dynamic door
 
@@ -129,6 +138,13 @@ then every 14 ticks; releasing at tick 29 changes the second shot from
 tick 33 to tick 38. The font does not simulate aiming, hits, enemies,
 damage, or running out of ammunition.
 
+The [zombieman font](enemy_font/README.md) consumes explicit confirmed-hit
+and pain-recovery events. Every prefix of 685 HarfBuzz transcripts matched
+a fixture calling the original DOOM damage routines. The fixture controls
+the pain RNG outcome; it does not test a native encounter, shared RNG,
+aiming, timed recovery, or enemy AI. The pistol and enemy state machines
+are not connected.
+
 ## First-person viewport
 
 The [column viewport font](view_font/README.md) composes 32 reusable wall
@@ -146,6 +162,14 @@ camera positions matched the native BSP. The renderer remains approximate;
 door state is build-time only. Fixed heading, no actors, and a four-tick
 cap prevent gameplay; this viewport test did not use a live editor.
 
+The [turning and strafing viewport](view_font/README.md#turning-and-strafing-combined-font)
+adds the oracle's `q/e/a/d` controls for up to three ticks while preserving
+341 legacy inputs. HarfBuzz and CoreText matched all 841 supported inputs,
+and the native engine matched 63 sampled prefixes for position, momentum,
+and angle. A census of the current four-tick selector layout exceeded
+TrueType's glyph count. It did not test an oversized font or establish an
+engine-wide four-tick restriction.
+
 ## Ordinary editor rendering
 
 Unmodified TextEdit 1.21 on macOS 27.3 rendered the
@@ -154,8 +178,10 @@ in a prepared RTF. It displayed different position and momentum for `^`
 and `^w..` in both the color and plain fonts. The diagnostic has ten
 passing automated tests, including readable FreeType and CoreText rasters.
 The RTF check did not type or edit the text in TextEdit, and used the
-numeric diagnostic. A second prepared-RTF test in the same unmodified
-TextEdit rendered the first-person viewport itself. Compared with `^w`,
+numeric diagnostic. A second
+[prepared-RTF test](motion_display/README.md#integrated-e1m1-viewport-in-textedit-prepared-rtf-not-typing)
+in the same unmodified TextEdit rendered the first-person viewport itself.
+Compared with `^w`,
 `^w..` changed 26 of 32 columns and 4,672 screenshot pixels in the viewport.
 All 32 column silhouettes in both inputs matched the expected shaped
 outlines. Neither test exercised live typing, pasting, or editing. Other
