@@ -267,3 +267,66 @@ for these particular fonts, not a general HarfBuzz tick limit. The generator
 cap of 128 is independent of that observation. In this build the lookup count
 grows as 193 + 13 per tick, despite shared nested helpers; this and the
 shaper discrepancy are blockers for scaling toward the 1,774-tick target.
+
+## Eight-tick composed grounded movement
+
+`grounded.py` now composes two position/momentum lanes with the friction
+scan into a separate TTF. This is an **open-ground, fixed-spawn-heading,
+eight-tick experiment**, not a full DOOM implementation. Build it from the
+local WAD and source and run the actual-engine comparisons:
+
+```sh
+python3 motion_font/grounded.py /some/temporary/directory/grounded.ttf --ticks 8
+MOTION_ORACLE=oracle/run python3 motion_font/test_grounded.py
+```
+
+`^` seeds the E1M1 player-one start followed by up to eight `w`, `s`, `.`,
+or `f` ticks. The build reads the spawn and fine-angle table locally; neither
+the resulting WAD-derived glyph data nor the generated font should be
+checked in. The fixed heading is not changed by these commands. The font
+uses +25/-25 forward thrust with the upstream fine-angle fixed-point
+multiplications, adds the resulting momentum to each position, then either
+sets *both* momenta to zero when the no-input, strict two-axis stop test is
+met or applies the signed widened friction scan to each axis. `f` is only
+modeled as a no-movement-input tick; weapon and actor effects are outside
+the model.
+
+Each axis is a persistent sequence of 32 least-significant-first cells
+containing position and momentum bits. Static adjacent glyphs carry the
+corresponding positive/negative thrust bits. A preserving carry scan composes
+thrust and position update; shared named nested substitutions are used by
+successive contextual passes. The two lane anchors are classified against
+the stop threshold jointly. If friction is selected, each axis uses a
+temporary five-cell sign extension and the widened friction scan, returning
+to the same lane layout before the next command. Consumed commands are GDEF
+marks. No external arithmetic or decoder participates between ticks; the
+test decoder only reads the final cells.
+
+`test_grounded.py` checks 13 representative sequences and **104 prefix
+comparisons** against `oracle/run`, including forward, reverse, repeated
+idle/fire, alternating direction, and stop cases. CoreText and HarfBuzz
+matched on all 81 distinct tested prefixes. It also tests signed strict stop
+boundaries for both axes with synthetic one-tick initial states, deterministic
+generation, and unconsumed ninth/invalid commands. All 104 native comparisons
+passed on the supplied local inputs. For *any* eight ticks from this spawn,
+a conservative eight-times-maximum-thrust bound is below `MAXMOVE/2`, so
+neither the upstream `MAXMOVE` clamp nor its movement subdivision can trigger
+in that interval. The generated font does not implement those paths for
+arbitrary longer runs or arbitrary starting momentum.
+
+On macOS 27.3 arm64 with fontTools 4.60.1 and uharfbuzz 0.52.0 / HarfBuzz
+12.1.0, one eight-tick build was 98,396 bytes (91,904 bytes GSUB), with 420
+glyphs and 785 lookups; a 100-shape HarfBuzz measurement of `^wfs..w.f`
+averaged about 7.0 ms per shape. FontTools loaded the generated font with
+checksum checking, and both shaping APIs produced the matching glyphs.
+OpenType Sanitizer was not available, so this is **not** an OTS-validation
+claim or an editor compatibility result.
+
+The font has no collision, wall sliding, doors, actors, gravity, or
+independent angle changes, and it cannot detect that a command would hit a
+wall. Native-oracle comparison fails at the first divergent prefix; only the
+reported prefixes have been compared, not every possible eight-character
+input. Do not extrapolate this result to an untested collision-dependent
+input or beyond eight ticks. A ninth command remains unconsumed and the test
+decoder rejects it, but the blank outlines do not provide a visible warning.
+No full E1M1 route or 1,774-tick claim follows from this result.
