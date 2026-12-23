@@ -185,7 +185,16 @@ Compared with `^w`,
 `^w..` changed 26 of 32 columns and 4,672 screenshot pixels in the viewport.
 All 32 column silhouettes in both inputs matched the expected shaped
 outlines. Neither test exercised live typing, pasting, or editing. Other
-editors and operating systems remain unverified.
+editors and operating systems remain unverified for live input.
+
+Ubuntu 24.04.5 arm64 ran unmodified LibreOffice Writer 24.2.7.2 in a local
+VM. Writer laid out and exported five prepared documents with the same
+74,596-byte font tested in TextEdit (SHA-256
+`91acb162d06a2c6c707969a6e989d092b59cc2e8ecdcf29f2367875e71e2fa69`).
+All 13 evidence checks passed, including font embedding, backing text,
+the color viewport, and the fifth-command marker. The `^w` and `^w..` PDFs
+differed in 1,456 viewport pixels at 72 dpi. Writer ran in headless
+PDF-export mode, so this verifies a second OS's document layout only.
 
 ## AAT and Graphite alternatives
 
