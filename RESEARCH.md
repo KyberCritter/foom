@@ -24,6 +24,21 @@ whole sampled coordinate pair, so the result establishes a baseline for BSP
 tests; the font does not traverse the tree or accept positions between samples.
 Editor behavior was not measured in this experiment.
 
+## Near-spawn movement
+
+The [engine oracle](oracle/README.md) replays one typed command per tic in the
+supplied engine. The [movement font](motion_font/README.md) uses GSUB state
+transitions for up to four commands near the spawn. For `w..`, the engine and
+font agreed on position `(69205959, -236838529)` and momentum `(-17, 38106)`,
+as raw signed 16.16 values. Both idle ticks advance position and friction.
+
+HarfBuzz passed all 341 supported inputs against the reduced motion model,
+including fresh reshaping. Eight transcripts matched the engine at every
+prefix. Seven inputs also matched CoreText. These are direct shaper tests on
+macOS; the font's glyphs are blank. The movement graph assumes fixed facing
+and clear ground, and `f` advances time without modeling the attack. The fifth
+command remains unconsumed. Neither experiment tests a playable level.
+
 ## Release evidence
 
 The supplied [id Software engine source](https://github.com/id-Software/DOOM)
