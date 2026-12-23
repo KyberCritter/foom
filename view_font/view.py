@@ -27,7 +27,7 @@ def records(blob, fmt):
     return list(struct.iter_unpack(fmt, blob))
 
 
-def load(path):
+def wad_lumps(path):
     data = path.read_bytes()
     magic, count, offset = struct.unpack_from('<4sii', data)
     if magic not in (b'IWAD', b'PWAD'):
@@ -40,6 +40,11 @@ def load(path):
         if name not in ('THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS', 'SSECTORS', 'NODES', 'SECTORS', 'REJECT', 'BLOCKMAP'):
             break
         lumps[name] = data[off:off + length]
+    return lumps
+
+
+def load(path):
+    lumps = wad_lumps(path)
     things = records(lumps['THINGS'], '<hhhhh')
     spawn = next(t for t in things if t[3] == 1)
     vertices = records(lumps['VERTEXES'], '<hh')

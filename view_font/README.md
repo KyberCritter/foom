@@ -19,7 +19,7 @@ substitution expands that coordinate to 32 `(coordinate, column)` selector
 glyphs, and a final lookup maps each selector to a reusable outline. Thus
 neither the viewport glyphs nor the geometry lookup are keyed by complete
 transcripts or complete movement states. The generated font for the supplied
-data has 121 layer states, 81 coordinates, 2,592 selectors and 58 reused
+data has 121 layer states, 81 coordinates, 2,592 selectors and 167 reused
 column outlines. The view uses one-font-unit edge quantization, not the static
 probe's coarser eight-unit quantization.
 
@@ -28,8 +28,9 @@ those commands, with `liga` enabled. A fifth command is not simulated and
 remains as a small visible marker after the viewport; invalid input, missing
 seed, line wrapping, reshaping across editor runs, cursor placement and edits
 within text are not solved. The viewport cannot establish gameplay, collision,
-actors, doors, firing, variable heading or longer replay. Its deliberately
-approximate one-sided-wall geometry has the same caveats described below.
+actors, door simulation, firing, variable heading or longer replay. Its
+sector-aware wall projection remains deliberately approximate as described
+below.
 Neither distributing the font derived from the WAD nor movement-table data
 has been cleared.
 
@@ -40,31 +41,82 @@ CoreText tests:
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 view_font/integrated.py "$TMPDIR/e1m1-integrated.ttf"
 MOTION_ORACLE=oracle/run PYTHONDONTWRITEBYTECODE=1 python3 -u view_font/test_integrated.py
+PYTHONDONTWRITEBYTECODE=1 python3 -u view_font/test_sector.py
 ```
 
 Observed with fontTools 4.69.1 and uharfbuzz 0.57.0 on macOS:
 
 ```text
-ticks=4 graph_states=121 coordinates=81 selectors=2592 outlines=58 bytes=66148
+ticks=4 graph_states=121 coordinates=81 selectors=2592 outlines=167 bytes=74596
 independent ray distance checks=2592 mismatches=0
 HarfBuzz prefixes=341 exact_columns=10912 mismatches=0 fresh_reshape_mismatches=0
-^w vs ^w.. changed_columns=11
+^w vs ^w.. changed_columns=26
 fifth_tick=unconsumed visible_command_marker
 CoreText prefixes=341 exact_columns=10912 mismatches=0
 engine_oracle transcripts=8 prefix_checks=34 state_mismatches=0 column_mismatches=0
-CoreText bitmap ^w_nontransparent=131072 ^w.._nontransparent=131072 differing_pixels=1920 ^w.._colors=5
+CoreText bitmap ^w_nontransparent=131072 ^w.._nontransparent=131072 differing_pixels=1456 ^w.._colors=7
+BSP portal destination checks=6127 mismatches=0 coincident_skipped=0
+native DOOM BSP camera sectors=81 mismatches=0
+Ran 5 tests ... OK
 ```
 
 The test shapes all 341 bounded prefixes afresh and compares every output
 glyph against the corresponding coordinate's columns, including exact
-HarfBuzz/CoreText agreement. It independently checks ray distances at all
-81 coordinates using the separate implicit-line implementation; as with the
-static probe, both checks use the same parsed walls and do not validate Doom's
-visibility, sector interpretation, wall heights or projection. The oracle
+HarfBuzz/CoreText agreement. The preserved ray-distance check compares the
+old **one-sided-wall subset** at all 81 coordinates against a separate
+implicit-line implementation; it does not validate the new portal rendering.
+The sector tests compare sampled portal destinations with the BSP sector on
+the other side of each crossing, and compare the original Doom BSP routine
+with all 81 camera subsectors. Analytic fixtures check transparent, partially
+open and closed door openings, steps, and camera height; a separate real-WAD
+fixture checks E1M1's closed door sector 4 and an explicit open override.
+The oracle
 executes the original engine for eight representative transcripts and checks
 all 34 prefixes' position and momentum, then checks the shaped columns
 against the engine's reported coordinates. It does not compare rendered
 pixels against the engine.
+
+### Sector projection and explicit door state
+
+`sector.py` reuses the WAD reader and the earlier `bsp/check.py` fixed-point
+BSP classifier. For each camera coordinate, it obtains the player sector
+from the first seg's sidedef in the containing subsector, sets eye height to
+that sector's floor plus 41 map units, sorts intersected linedefs by camera
+depth, and walks connected front/back sectors. A two-sided opening is
+`[max(floor), min(ceiling)]`. Projected lower/upper wall segments are clipped
+to the current vertical window; the window is then clipped to the opening.
+One-sided or closed openings terminate the ray. Multiple visible intervals
+become separate contours of the reusable column glyph, over fixed-color sky and
+floor background layers.
+
+`build(path, ceilings={sector_index: height, ...})` and the command-line
+`--ceiling SECTOR=HEIGHT` supply **build-time** sector ceiling state in map
+units. For example:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 view_font/integrated.py "$TMPDIR/open-door.ttf" --ceiling 4=128
+```
+
+The supplied WAD's sector 4 has floor and default ceiling 0; at the separately
+tested point `(1528,-2496)`, setting its ceiling to 128 changes line 151 from
+a closed barrier to an open portal. The 81 movement positions face away from
+or cannot see that door: the override has no demonstrated effect on the
+bounded font's output. This option does not identify doors automatically,
+animate them, accept state at shape time, or ensure that the specified height
+is a physically valid Doom door target. Heights below the selected sector's
+floor and invalid sector indices are rejected.
+
+This is not a Doom view renderer: no textures, lighting, sprites, masked
+middle textures, real projected floor/ceiling planes, sky rules, fixed-point
+view-angle/projection rounding, wall pegging or visplane clipping. The
+constant sky/floor background is not a representation of sector planes.
+It assumes a standing eye 41 units above the current floor, ignores the
+engine's bob and changing view height, and does not simulate moving sector
+geometry. Coincident vertex events are handled by a deterministic
+sector-connectivity order; tangencies and complex simultaneous crossings
+are not generally resolved or proven correct. No native Doom rendered
+view or native ray-cast comparison was made; the BSP comparison only checks
+classification and does not establish render equivalence.
 
 The bitmap test uses CoreText and CoreGraphics with a 512-point font in an
 offscreen RGBA context, without opening an editor or changing app settings.

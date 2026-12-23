@@ -2,15 +2,16 @@
 # Copyright (c) 2026 Scott Ratchford. MIT; see LICENSE.
 """Compile bounded movement and the E1M1 column probe into one GSUB font."""
 import argparse
-import math
 import sys
 from pathlib import Path
 
 from fontTools.colorLib.builder import buildCOLR, buildCPAL
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 
-from view import ROOT, N, W, HEIGHT, HORIZON, hit, load, rect
+from view import ROOT, N, W, HEIGHT, HORIZON, load, rect
+from sector import load_map, project
 sys.path.insert(0, str(ROOT / 'motion_font'))
 from model import COMMANDS, LIMIT, inputs, step  # independent MIT source; reads upstream table
 
@@ -32,31 +33,18 @@ def graph():
     return initial, trig, layers, edges
 
 
-def project(position, angle, walls, ci):
-    x, y = (v / 65536 for v in position)
-    theta = math.radians(angle)
-    k = 1 - 2 * (ci + .5) / N
-    direction = (math.cos(theta) - k * math.sin(theta), math.sin(theta) + k * math.cos(theta))
-    result = hit((x, y), direction, walls)
-    if result is None:
-        return (0, 0)
-    distance, _, floor, ceiling = result
-    def clip(v): return max(0, min(HEIGHT, round(v)))
-    return (clip(HORIZON + (floor - 41) * (N / 2) * W / distance),
-            clip(HORIZON + (ceiling - 41) * (N / 2) * W / distance))
-
-
-def build(path):
+def build(path, ceilings=None):
     initial, trig, layers, edges = graph()
-    spawn, walls = load(ROOT / 'DOOM1.WAD')
+    spawn, _ = load(ROOT / 'DOOM1.WAD')
+    world = load_map(ROOT / 'DOOM1.WAD')
     assert initial[:2] == (spawn[0] << 16, spawn[1] << 16)
     positions = sorted({state[:2] for layer in layers for state in layer})
     pos_index = {pos: i for i, pos in enumerate(positions)}
     # Selectors encode only coordinates and column number, not momentum or transcript.
-    mapping = {(i, c): project(pos, spawn[2], walls, c)
+    mapping = {(i, c): project(world, pos, spawn[2], c, ceilings)[0]
                for i, pos in enumerate(positions) for c in range(N)}
     shapes = sorted(set(mapping.values()))
-    shape_name = {s: 'wall_%03d_%03d' % s for s in shapes}
+    shape_name = {s: f'wall_{i}' for i, s in enumerate(shapes)}
     states = [name for layer in layers for name in layer.values()]
     coords = [f'pos{i}' for i in range(len(positions))]
     selectors = [f'pick{i}_{c}' for i in range(len(positions)) for c in range(N)]
@@ -67,12 +55,15 @@ def build(path):
     glyphs['floor'] = rect(0, 0, W, HORIZON)
     # Visible missing-glyph outline makes unsupported characters less misleading.
     glyphs['.notdef'] = rect(0, 0, W, HEIGHT)
-    for (bottom, top), name in shape_name.items():
-        glyphs[name] = rect(0, bottom, W, top)
+    for intervals, name in shape_name.items():
+        pen = TTGlyphPen(None)
+        for bottom, top in intervals:
+            pen.moveTo((0, bottom)); pen.lineTo((W, bottom))
+            pen.lineTo((W, top)); pen.lineTo((0, top)); pen.closePath()
+        glyphs[name] = pen.glyph()
     fb = FontBuilder(1024, isTTF=True)
     fb.setupGlyphOrder(names)
     fb.setupCharacterMap({ord('^'): 'state0_0', **{ord(c): f'cmd{ord(c)}' for c in COMMANDS}})
-    fb.setupGlyf(glyphs)
     metrics = {name: (0, 0) for name in names}
     for name in shape_name.values(): metrics[name] = (W, 0)
     # A fifth supported command remains unconsumed and is visible after the view.
@@ -119,8 +110,19 @@ def build(path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('font', type=Path)
+    parser.add_argument('--ceiling', action='append', default=[], metavar='SECTOR=HEIGHT',
+                        help='build-time sector ceiling override in map units; repeatable')
     args = parser.parse_args()
-    initial, trig, layers, positions, mapping, shapes = build(args.font)
+    ceilings = {}
+    for value in args.ceiling:
+        try:
+            sector, height = map(int, value.split('='))
+        except ValueError:
+            parser.error('--ceiling must be SECTOR=HEIGHT with integers')
+        if sector in ceilings:
+            parser.error('duplicate sector ceiling')
+        ceilings[sector] = height
+    initial, trig, layers, positions, mapping, shapes = build(args.font, ceilings)
     print(f'ticks={LIMIT} graph_states={sum(map(len, layers))} coordinates={len(positions)} selectors={len(mapping)} outlines={len(shapes)} bytes={args.font.stat().st_size}')
 
 if __name__ == '__main__': main()

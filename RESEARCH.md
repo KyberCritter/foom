@@ -100,14 +100,16 @@ The [column viewport font](view_font/README.md) composes 32 reusable wall
 columns from locally supplied E1M1 geometry. It matched the compiler on
 2,304 shaped columns in each of HarfBuzz and CoreText across 72 represented
 position/heading pairs. An independent geometry check agreed on all 2,304
-nearest-ray distances for the same wall subset. That subset excludes
-two-sided walls and doors. In the integrated font, `^w..` drives the
-four-tick motion graph directly to the viewport in the same GSUB pipeline.
-All 341 bounded inputs matched in both shapers, and 34 prefix checks matched
-the native engine's near-spawn position and momentum. `^w` and `^w..`
-differed by 11 columns and 1,920 pixels in an offscreen CoreText raster.
-The geometry is still approximate. Fixed heading, no doors or actors,
-and a four-tick cap prevent gameplay; live editor behavior was not tested.
+nearest-ray distances for the static probe's subset of one-sided walls.
+In the integrated font, `^w..` drives the four-tick motion graph directly to
+the viewport in the same GSUB pipeline. All 341 bounded inputs matched in both
+shapers, and 34 prefix checks matched the native engine's near-spawn position
+and momentum. With sector-aware projection the inputs `^w` and `^w..`
+differed by 26 columns and 1,456 pixels in an offscreen CoreText raster.
+All 6,127 sampled portal destinations matched the BSP check, and all 81
+camera positions matched the native BSP. The renderer remains approximate;
+door state is build-time only. Fixed heading, no actors, and a four-tick
+cap prevent gameplay; this viewport test did not use a live editor.
 
 ## Ordinary editor rendering
 
