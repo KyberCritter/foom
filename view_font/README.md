@@ -1,5 +1,80 @@
 # E1M1 column viewport probe
 
+## Eight-tick persistent movement with viewport
+
+`grounded_view.py` builds a third, independently named single font. Ordinary
+`^w..` and up to eight commands from `w`, `s`, `.`, and `f` shape into
+sector-aware wall columns. At build time it calls the **unchanged**
+`motion_font/grounded.py` generator and appends viewport lookups after its
+persistent GSUB movement program. No runtime input rewriting, helper,
+transcript table or enumerated numeric-state graph is used. `f` is a
+no-movement tick only, not functioning combat.
+
+The existing arithmetic program maintains both signed 16.16 positions and
+momenta as least-significant-bit-first glyph registers. The appended GSUB
+classifier reads six final **Y position** bits (bits 17–22); this selects
+one of 64 two-map-unit bins. Each bin expands to 32 column selectors, which
+substitute reusable sector-aware column outlines. Y is represented by the
+bin center for drawing; X is fixed to the WAD spawn X, and heading is fixed
+to the spawn heading. The register bits themselves are neither quantized nor
+replaced: only the `ay` anchor is replaced by the column glyphs. A color
+renderer receives COLRv0 layers; ordinary outlines provide wall-only
+fallback. The background and sector-renderer limitations described below
+still apply.
+
+For the supplied WAD, the unique 128-map-unit bin window covers
+`-3680 <= Y < -3552`. Outside that window the six-bit classifier wraps,
+not clamps; it is not a general renderer. Exhaustively evaluating the
+**reduced model** from rest over `w/s/.` for up to eight ticks (where `f`
+is equivalent to `.`) reaches 24 bins. In that calculation Y error from bin
+centering is at most one map unit; X moves by at most 597 raw 16.16 units
+(about 0.0092 map unit), which the renderer ignores. These are bounds on the
+model's sampled motion, not a guarantee that approximated rays or sector
+classification remain correct at a boundary. The model remains
+fixed-heading, grounded and unobstructed; no collision, moving doors,
+actors, firing, turns, changes of floor height during motion or gameplay are
+implemented. A ninth command is unconsumed and appears as a marker;
+unsupported characters are not simulated.
+
+Build and test from the repository root, using the local WAD, Doom source,
+fontTools and uharfbuzz; macOS Swift is needed for CoreText:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 view_font/grounded_view.py "$TMPDIR/e1m1-grounded-view.ttf"
+MOTION_ORACLE=oracle/run PYTHONDONTWRITEBYTECODE=1 python3 -u view_font/test_grounded_view.py
+```
+
+Observed with fontTools 4.69.1 and uharfbuzz 0.57.0 on macOS:
+
+```text
+model unique_states=6430 reachable_bins=24 raw_dx=[-597,541] raw_dy=[-1491711,1491668] max_y_quantization_raw=65536
+font bytes=229164 glyphs=3436 bins=64 selectors=2048 outlines=902
+HarfBuzz prefixes=89 raw_register_mismatches=0 column_mismatches=0 fresh_reshape_mismatches=0 original_grounded_stream_mismatches=0
+^w vs ^w.. changed_columns=29
+over_budget_and_invalid=unconsumed_and_decoder_rejected
+CoreText prefixes=89 complete_glyph_stream_mismatches=0 columns_checked=2848
+engine_oracle transcripts=13 prefix_checks=104 raw_mismatches=0 column_mismatches=0
+CoreText bitmap ^w_nontransparent=131072 ^w.._nontransparent=131072 differing_pixels=1552 ^w.._colors=7
+```
+
+The 89 fresh inputs include every prefix of the grounded experiment's 13
+sample strings and a witness for each reachable Y bin. HarfBuzz checks the
+raw position/momentum registers against the reduced model, the 32 selected
+columns against the bin's geometry, and the register glyph stream against
+the original grounded font after restoring its `ay` anchor. CoreText matches
+the complete HarfBuzz glyph stream. The engine oracle checks all 104
+prefixes of the 13 representative transcripts against actual Doom raw
+position and momentum, and checks the column selection from the reported Y.
+It does not compare rendered images to the Doom engine. The offscreen
+CoreText bitmap comparison verifies nonblank, differing output, not editor
+behavior or native-renderer equivalence. With `MOTION_ORACLE` unset the
+engine comparison is skipped; CoreText checks require macOS.
+
+The local WAD and original Doom source are build inputs only. The movement
+model and fine-angle table derive from upstream GPLv2 code; see
+`motion_font/README.md` and `DOOM/LICENSE.TXT`. WAD redistribution/conversion
+rights remain unresolved. No WAD-derived font or data is checked in.
+
 ## Turning and strafing combined font
 
 `turning.py` builds a second, independently named single font that includes

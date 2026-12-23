@@ -1,0 +1,94 @@
+Poppler PDF inspection and 72-dpi rasterization
+command: pdffonts / pdfinfo / pdftotext / pdftoppm -png -r 72 -singlefile
+===== fifth-tick
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       10717 bytes
+PDF version:     1.7
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+w$
+$
+^wwww$
+$
+--- png
+/mnt/host/out/fifth-tick.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2954 Dec 23 21:17 /mnt/host/out/fifth-tick.png
+===== spawn
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       11663 bytes
+PDF version:     1.7
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^$
+$
+--- png
+/mnt/host/out/spawn.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2963 Dec 23 21:17 /mnt/host/out/spawn.png
+===== w-dot-dot
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       11015 bytes
+PDF version:     1.7
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^w..$
+$
+--- png
+/mnt/host/out/w-dot-dot.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2966 Dec 23 21:17 /mnt/host/out/w-dot-dot.png
+===== w
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       11682 bytes
+PDF version:     1.7
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^w$
+$
+--- png
+/mnt/host/out/w.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2979 Dec 23 21:17 /mnt/host/out/w.png
+===== www
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       11000 bytes
+PDF version:     1.7
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^www$
+$
+--- png
+/mnt/host/out/www.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2957 Dec 23 21:17 /mnt/host/out/www.png

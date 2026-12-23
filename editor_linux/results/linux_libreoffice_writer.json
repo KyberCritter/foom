@@ -1,0 +1,573 @@
+{
+  "all_checks_pass": true,
+  "checks": {
+    "all_documents_converted_as_writer": true,
+    "all_pdfs_created_by_writer": true,
+    "all_pdfs_embed_font": true,
+    "all_pdfs_have_correct_page": true,
+    "every_png_viewport_at_least_512_wide": true,
+    "every_png_viewport_height_256": true,
+    "fifth_tick_differs_from_www": true,
+    "font_visible_to_fontconfig": true,
+    "fontconfig_match_is_e1m1": true,
+    "soffice_exit_zero": true,
+    "spawn_differs_from_w": true,
+    "text_recovers_original_input": true,
+    "w_differs_from_w_dot_dot": true
+  },
+  "conversion_log_lines": [
+    "convert /mnt/host/docs/fifth-tick.fodt as a Writer document -> /mnt/host/out/fifth-tick.pdf using filter : writer_pdf_Export",
+    "convert /mnt/host/docs/spawn.fodt as a Writer document -> /mnt/host/out/spawn.pdf using filter : writer_pdf_Export",
+    "convert /mnt/host/docs/w-dot-dot.fodt as a Writer document -> /mnt/host/out/w-dot-dot.pdf using filter : writer_pdf_Export",
+    "convert /mnt/host/docs/w.fodt as a Writer document -> /mnt/host/out/w.pdf using filter : writer_pdf_Export",
+    "convert /mnt/host/docs/www.fodt as a Writer document -> /mnt/host/out/www.pdf using filter : writer_pdf_Export",
+    "soffice_exit_code=0"
+  ],
+  "font_under_test": {
+    "family": "E1M1 Integrated Probe",
+    "font_sha256": "91acb162d06a2c6c707969a6e989d092b59cc2e8ecdcf29f2367875e71e2fa69",
+    "font_size_bytes": 74596,
+    "generator": "view_font/integrated.py"
+  },
+  "kind": "Linux LibreOffice Writer headless layout/PDF export evidence",
+  "not_live_typing": true,
+  "pdfs": {
+    "fifth-tick": {
+      "input_text": "^wwwww",
+      "pdf_bytes": 10717,
+      "pdf_sha256": "9134ab8d585a9c6af18c3d9232ff0e51e459a927f9172b7f0872d661408c1c85",
+      "pdffonts_e1m1_lines": [
+        "BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0",
+        "CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0"
+      ],
+      "pdfinfo": {
+        "Creator": "Writer",
+        "File size": "10717 bytes",
+        "PDF version": "1.7",
+        "Page size": "612 x 792 pts (letter)",
+        "Pages": "1",
+        "Producer": "LibreOffice 24.2"
+      },
+      "pdftotext_lines": [
+        "w$",
+        "$",
+        "^wwww$",
+        "$"
+      ],
+      "png_image_line": ""
+    },
+    "spawn": {
+      "input_text": "^",
+      "pdf_bytes": 11663,
+      "pdf_sha256": "3ad2bbba873f79ffcfb6c1af1f3873fa317f8c310d61f286acc575be15134186",
+      "pdffonts_e1m1_lines": [
+        "BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0",
+        "CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0"
+      ],
+      "pdfinfo": {
+        "Creator": "Writer",
+        "File size": "11663 bytes",
+        "PDF version": "1.7",
+        "Page size": "612 x 792 pts (letter)",
+        "Pages": "1",
+        "Producer": "LibreOffice 24.2"
+      },
+      "pdftotext_lines": [
+        "^$",
+        "$"
+      ],
+      "png_image_line": ""
+    },
+    "w": {
+      "input_text": "^w",
+      "pdf_bytes": 11682,
+      "pdf_sha256": "0ab40e0b1b671219d290bb370ba0d0f59533f84670b3dfbde11db67ddfdc4a76",
+      "pdffonts_e1m1_lines": [
+        "BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0",
+        "CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0"
+      ],
+      "pdfinfo": {
+        "Creator": "Writer",
+        "File size": "11682 bytes",
+        "PDF version": "1.7",
+        "Page size": "612 x 792 pts (letter)",
+        "Pages": "1",
+        "Producer": "LibreOffice 24.2"
+      },
+      "pdftotext_lines": [
+        "^w$",
+        "$"
+      ],
+      "png_image_line": ""
+    },
+    "w-dot-dot": {
+      "input_text": "^w..",
+      "pdf_bytes": 11015,
+      "pdf_sha256": "1d581413aa6d7ad5240c2c4c65d3f23dc74f4957f35f367df061a1878ae6ff2c",
+      "pdffonts_e1m1_lines": [
+        "BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0",
+        "CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0"
+      ],
+      "pdfinfo": {
+        "Creator": "Writer",
+        "File size": "11015 bytes",
+        "PDF version": "1.7",
+        "Page size": "612 x 792 pts (letter)",
+        "Pages": "1",
+        "Producer": "LibreOffice 24.2"
+      },
+      "pdftotext_lines": [
+        "^w..$",
+        "$"
+      ],
+      "png_image_line": ""
+    },
+    "www": {
+      "input_text": "^www",
+      "pdf_bytes": 11000,
+      "pdf_sha256": "4663c067b236257c63ef633e4ee5b2d5f4b250c6ae50a27657c0496a41a1ade5",
+      "pdffonts_e1m1_lines": [
+        "BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0",
+        "CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0"
+      ],
+      "pdfinfo": {
+        "Creator": "Writer",
+        "File size": "11000 bytes",
+        "PDF version": "1.7",
+        "Page size": "612 x 792 pts (letter)",
+        "Pages": "1",
+        "Producer": "LibreOffice 24.2"
+      },
+      "pdftotext_lines": [
+        "^www$",
+        "$"
+      ],
+      "png_image_line": ""
+    }
+  },
+  "png_diffs": {
+    "spawn_vs_w": {
+      "bbox_xyxy": [
+        164,
+        129,
+        548,
+        209
+      ],
+      "differing_pixels": 112
+    },
+    "spawn_vs_w-dot-dot": {
+      "bbox_xyxy": [
+        52,
+        128,
+        548,
+        212
+      ],
+      "differing_pixels": 1568
+    },
+    "w-dot-dot_vs_www": {
+      "bbox_xyxy": [
+        100,
+        128,
+        548,
+        212
+      ],
+      "differing_pixels": 320
+    },
+    "w_vs_w-dot-dot": {
+      "bbox_xyxy": [
+        52,
+        128,
+        516,
+        212
+      ],
+      "differing_pixels": 1456
+    },
+    "w_vs_www": {
+      "bbox_xyxy": [
+        52,
+        128,
+        548,
+        212
+      ],
+      "differing_pixels": 1616
+    },
+    "www_vs_fifth-tick": {
+      "bbox_xyxy": [
+        36,
+        127,
+        560,
+        292
+      ],
+      "differing_pixels": 1572
+    }
+  },
+  "pngs": {
+    "fifth-tick": {
+      "background_rgb": [
+        255,
+        255,
+        255
+      ],
+      "distinct_rgb_colors": 7,
+      "file_bytes": 2954,
+      "height": 792,
+      "non_background_bbox_xyxy": [
+        36,
+        36,
+        560,
+        292
+      ],
+      "non_background_pixels": 131252,
+      "sha256": "e2da82c811d0b502fb2ce824ae2dfa331889132cec5fea1e0d1378fba65fae0f",
+      "top_colors": [
+        {
+          "count": 353452,
+          "rgb": [
+            255,
+            255,
+            255
+          ]
+        },
+        {
+          "count": 48832,
+          "rgb": [
+            31,
+            41,
+            48
+          ]
+        },
+        {
+          "count": 48496,
+          "rgb": [
+            56,
+            48,
+            41
+          ]
+        },
+        {
+          "count": 32464,
+          "rgb": [
+            171,
+            135,
+            99
+          ]
+        },
+        {
+          "count": 784,
+          "rgb": [
+            113,
+            91,
+            69
+          ]
+        },
+        {
+          "count": 496,
+          "rgb": [
+            100,
+            87,
+            73
+          ]
+        },
+        {
+          "count": 180,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "width": 612
+    },
+    "spawn": {
+      "background_rgb": [
+        255,
+        255,
+        255
+      ],
+      "distinct_rgb_colors": 6,
+      "file_bytes": 2963,
+      "height": 792,
+      "non_background_bbox_xyxy": [
+        36,
+        36,
+        548,
+        292
+      ],
+      "non_background_pixels": 131072,
+      "sha256": "3e85e3be82a3672a41452ac373dd0f202c0396908f2ab9af7afd487f6b01b7f1",
+      "top_colors": [
+        {
+          "count": 353632,
+          "rgb": [
+            255,
+            255,
+            255
+          ]
+        },
+        {
+          "count": 49552,
+          "rgb": [
+            56,
+            48,
+            41
+          ]
+        },
+        {
+          "count": 49488,
+          "rgb": [
+            31,
+            41,
+            48
+          ]
+        },
+        {
+          "count": 30608,
+          "rgb": [
+            171,
+            135,
+            99
+          ]
+        },
+        {
+          "count": 832,
+          "rgb": [
+            113,
+            91,
+            69
+          ]
+        },
+        {
+          "count": 592,
+          "rgb": [
+            100,
+            87,
+            73
+          ]
+        }
+      ],
+      "width": 612
+    },
+    "w": {
+      "background_rgb": [
+        255,
+        255,
+        255
+      ],
+      "distinct_rgb_colors": 6,
+      "file_bytes": 2979,
+      "height": 792,
+      "non_background_bbox_xyxy": [
+        36,
+        36,
+        548,
+        292
+      ],
+      "non_background_pixels": 131072,
+      "sha256": "566d66f0135b07dac08fbcc51480530f7c6c661ccf6dd1286b08136153b32aa8",
+      "top_colors": [
+        {
+          "count": 353632,
+          "rgb": [
+            255,
+            255,
+            255
+          ]
+        },
+        {
+          "count": 49504,
+          "rgb": [
+            56,
+            48,
+            41
+          ]
+        },
+        {
+          "count": 49488,
+          "rgb": [
+            31,
+            41,
+            48
+          ]
+        },
+        {
+          "count": 30608,
+          "rgb": [
+            171,
+            135,
+            99
+          ]
+        },
+        {
+          "count": 896,
+          "rgb": [
+            113,
+            91,
+            69
+          ]
+        },
+        {
+          "count": 576,
+          "rgb": [
+            100,
+            87,
+            73
+          ]
+        }
+      ],
+      "width": 612
+    },
+    "w-dot-dot": {
+      "background_rgb": [
+        255,
+        255,
+        255
+      ],
+      "distinct_rgb_colors": 6,
+      "file_bytes": 2966,
+      "height": 792,
+      "non_background_bbox_xyxy": [
+        36,
+        36,
+        548,
+        292
+      ],
+      "non_background_pixels": 131072,
+      "sha256": "d4ea6998f79e4ce4e5c7d674ca3760cfff9770d57c04ec4aa8d8f3efd6c9c59b",
+      "top_colors": [
+        {
+          "count": 353632,
+          "rgb": [
+            255,
+            255,
+            255
+          ]
+        },
+        {
+          "count": 49152,
+          "rgb": [
+            31,
+            41,
+            48
+          ]
+        },
+        {
+          "count": 48784,
+          "rgb": [
+            56,
+            48,
+            41
+          ]
+        },
+        {
+          "count": 31888,
+          "rgb": [
+            171,
+            135,
+            99
+          ]
+        },
+        {
+          "count": 1024,
+          "rgb": [
+            113,
+            91,
+            69
+          ]
+        },
+        {
+          "count": 224,
+          "rgb": [
+            100,
+            87,
+            73
+          ]
+        }
+      ],
+      "width": 612
+    },
+    "www": {
+      "background_rgb": [
+        255,
+        255,
+        255
+      ],
+      "distinct_rgb_colors": 6,
+      "file_bytes": 2957,
+      "height": 792,
+      "non_background_bbox_xyxy": [
+        36,
+        36,
+        548,
+        292
+      ],
+      "non_background_pixels": 131072,
+      "sha256": "1763f2aad89674600b7be1914691efb7e97a2af81b80395a7770a39f8cdbee62",
+      "top_colors": [
+        {
+          "count": 353632,
+          "rgb": [
+            255,
+            255,
+            255
+          ]
+        },
+        {
+          "count": 49120,
+          "rgb": [
+            31,
+            41,
+            48
+          ]
+        },
+        {
+          "count": 48736,
+          "rgb": [
+            56,
+            48,
+            41
+          ]
+        },
+        {
+          "count": 32096,
+          "rgb": [
+            171,
+            135,
+            99
+          ]
+        },
+        {
+          "count": 880,
+          "rgb": [
+            113,
+            91,
+            69
+          ]
+        },
+        {
+          "count": 240,
+          "rgb": [
+            100,
+            87,
+            73
+          ]
+        }
+      ],
+      "width": 612
+    }
+  },
+  "report_stderr_lines": 402,
+  "scope_note": "Documents were generated as FODT text files on the host and converted to PDF by the distro-packaged LibreOffice Writer in a temporary Ubuntu arm64 VM. No GUI, keyboard input, caret, live typing, incremental reshape or editor settings were exercised in this run.",
+  "vm_environment": {
+    "X session / GUI": "none (headless Writer batch layout and PDF export)",
+    "font sha256": "91acb162d06a2c6c707969a6e989d092b59cc2e8ecdcf29f2367875e71e2fa69",
+    "fontconfig package": "2.15.0-1.1ubuntu2",
+    "hostname": "editor-linux-test",
+    "libreoffice-core package": "4:24.2.7-0ubuntu0.24.04.7",
+    "libreoffice-writer package": "4:24.2.7-0ubuntu0.24.04.7",
+    "machine": "aarch64",
+    "os": "Ubuntu 24.04.5 LTS",
+    "soffice": "LibreOffice 24.2.7.2 420(Build:2)",
+    "uname": "Linux editor-linux-test 6.8.0-155-generic #155-Ubuntu SMP PREEMPT_DYNAMIC Wed Dec  2 12:46:24 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux"
+  }
+}

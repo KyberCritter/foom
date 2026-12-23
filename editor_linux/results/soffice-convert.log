@@ -1,0 +1,7 @@
+Warning: failed to launch javaldx - java may not function correctly
+convert /mnt/host/docs/fifth-tick.fodt as a Writer document -> /mnt/host/out/fifth-tick.pdf using filter : writer_pdf_Export
+convert /mnt/host/docs/spawn.fodt as a Writer document -> /mnt/host/out/spawn.pdf using filter : writer_pdf_Export
+convert /mnt/host/docs/w-dot-dot.fodt as a Writer document -> /mnt/host/out/w-dot-dot.pdf using filter : writer_pdf_Export
+convert /mnt/host/docs/w.fodt as a Writer document -> /mnt/host/out/w.pdf using filter : writer_pdf_Export
+convert /mnt/host/docs/www.fodt as a Writer document -> /mnt/host/out/www.pdf using filter : writer_pdf_Export
+soffice_exit_code=0

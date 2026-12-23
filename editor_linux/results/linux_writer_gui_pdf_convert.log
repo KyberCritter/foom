@@ -1,0 +1,16 @@
+Warning: failed to launch javaldx - java may not function correctly
+convert /mnt/host/gui/snapshots/00-empty.odt as a Writer document -> /mnt/host/gui/pdf/00-empty.pdf using filter : writer_pdf_Export
+convert /mnt/host/gui/snapshots/01-caret.odt as a Writer document -> /mnt/host/gui/pdf/01-caret.pdf using filter : writer_pdf_Export
+convert /mnt/host/gui/snapshots/02-w.odt as a Writer document -> /mnt/host/gui/pdf/02-w.pdf using filter : writer_pdf_Export
+convert /mnt/host/gui/snapshots/03-w-dot.odt as a Writer document -> /mnt/host/gui/pdf/03-w-dot.pdf using filter : writer_pdf_Export
+convert /mnt/host/gui/snapshots/04-w-dot-dot.odt as a Writer document -> /mnt/host/gui/pdf/04-w-dot-dot.pdf using filter : writer_pdf_Export
+convert /mnt/host/gui/snapshots/05-backspace-one.odt as a Writer document -> /mnt/host/gui/pdf/05-backspace-one.pdf using filter : writer_pdf_Export
+convert /mnt/host/gui/snapshots/06-backspace-two.odt as a Writer document -> /mnt/host/gui/pdf/06-backspace-two.pdf using filter : writer_pdf_Export
+convert /mnt/host/gui/snapshots/07-cleared.odt as a Writer document -> /mnt/host/gui/pdf/07-cleared.pdf using filter : writer_pdf_Export
+convert /mnt/host/gui/snapshots/08-retype-caret.odt as a Writer document -> /mnt/host/gui/pdf/08-retype-caret.pdf using filter : writer_pdf_Export
+convert /mnt/host/gui/snapshots/09-retype-w.odt as a Writer document -> /mnt/host/gui/pdf/09-retype-w.pdf using filter : writer_pdf_Export
+convert /mnt/host/gui/snapshots/10-retype-w-dot.odt as a Writer document -> /mnt/host/gui/pdf/10-retype-w-dot.pdf using filter : writer_pdf_Export
+convert /mnt/host/gui/snapshots/11-retype-w-dot-dot.odt as a Writer document -> /mnt/host/gui/pdf/11-retype-w-dot-dot.pdf using filter : writer_pdf_Export
+convert /mnt/host/gui/snapshots/12-empty-before-paste.odt as a Writer document -> /mnt/host/gui/pdf/12-empty-before-paste.pdf using filter : writer_pdf_Export
+convert /mnt/host/gui/snapshots/13-paste-w-dot-dot.odt as a Writer document -> /mnt/host/gui/pdf/13-paste-w-dot-dot.pdf using filter : writer_pdf_Export
+soffice_pdf_exit_code=0

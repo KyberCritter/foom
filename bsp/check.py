@@ -45,17 +45,22 @@ def nodes_from_wad(data):
     return result
 
 
+def _s32(value):
+    value &= 0xffffffff
+    return value - 0x100000000 if value & 0x80000000 else value
+
+
 def side(x, y, node):
     nx, ny, ndx, ndy, _, _ = node
     if ndx == 0:
         return int(ndy > 0) if x <= nx else int(ndy < 0)
     if ndy == 0:
         return int(ndx < 0) if y <= ny else int(ndx > 0)
-    dx, dy = x - nx, y - ny
+    dx, dy = _s32(x - nx), _s32(y - ny)
     if (ndy ^ ndx ^ dx ^ dy) & 0x80000000:
         return int(bool((ndy ^ dx) & 0x80000000))
-    left = ((ndy >> 16) * dx) >> 16
-    right = (dy * (ndx >> 16)) >> 16
+    left = _s32(((ndy >> 16) * dx) >> 16)
+    right = _s32((dy * (ndx >> 16)) >> 16)
     return int(right >= left)
 
 

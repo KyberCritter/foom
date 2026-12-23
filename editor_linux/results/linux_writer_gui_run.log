@@ -1,0 +1,8 @@
+window_id: 6291972
+window_title: gui-live.odt — LibreOffice Writer
+window_geometry: WINDOW=6291972 X=0 Y=38 WIDTH=1400 HEIGHT=981 SCREEN=0 
+display: :99 (Xvfb 1400x1000x24, openbox)
+writer_profile: file:///tmp/lo-gui-profile
+clipboard: disposable X11 clipboard inside Xvfb only
+libreoffice: LibreOffice 24.2.7.2 420(Build:2)
+steps: 00-empty 01-caret 02-w 03-w-dot 04-w-dot-dot 05-backspace-one 06-backspace-two 07-cleared 08-retype-caret 09-retype-w 10-retype-w-dot 11-retype-w-dot-dot 12-empty-before-paste 13-paste-w-dot-dot

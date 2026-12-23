@@ -1,0 +1,16 @@
+hostname: editor-linux-test
+uname: Linux editor-linux-test 6.8.0-155-generic #155-Ubuntu SMP PREEMPT_DYNAMIC Wed Dec  2 12:46:24 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux
+os: Ubuntu 24.04.5 LTS
+machine: aarch64
+soffice: LibreOffice 24.2.7.2 420(Build:2)
+libreoffice-writer package: 4:24.2.7-0ubuntu0.24.04.7
+libreoffice-core package: 4:24.2.7-0ubuntu0.24.04.7
+fontconfig package: 2.15.0-1.1ubuntu2
+fontconfig_list_begin
+  /home/ubuntu/.local/share/fonts/e1m1-integrated.ttf: E1M1 Integrated Probe:style=Regular
+fontconfig_list_end
+fontconfig_match_begin
+  e1m1-integrated.ttf: "E1M1 Integrated Probe" "Regular"
+fontconfig_match_end
+font sha256: 91acb162d06a2c6c707969a6e989d092b59cc2e8ecdcf29f2367875e71e2fa69
+X session / GUI: none (headless Writer batch layout and PDF export)

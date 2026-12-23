@@ -1,0 +1,227 @@
+Poppler inspection and 72-dpi rasterization of GUI-saved snapshots
+===== 00-empty
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       1565 bytes
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+--- pdftotext (cat -A to show line ends)
+--- png
+/mnt/host/gui/png/00-empty.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2509 Dec 23 21:25 /mnt/host/gui/png/00-empty.png
+===== 01-caret
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       11659 bytes
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^$
+$
+--- png
+/mnt/host/gui/png/01-caret.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2963 Dec 23 21:25 /mnt/host/gui/png/01-caret.png
+===== 02-w
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       11674 bytes
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^w$
+$
+--- png
+/mnt/host/gui/png/02-w.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2979 Dec 23 21:25 /mnt/host/gui/png/02-w.png
+===== 03-w-dot
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       10995 bytes
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^w.$
+$
+--- png
+/mnt/host/gui/png/03-w-dot.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2974 Dec 23 21:25 /mnt/host/gui/png/03-w-dot.png
+===== 04-w-dot-dot
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       10999 bytes
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^w..$
+$
+--- png
+/mnt/host/gui/png/04-w-dot-dot.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2966 Dec 23 21:25 /mnt/host/gui/png/04-w-dot-dot.png
+===== 05-backspace-one
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       10995 bytes
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^w.$
+$
+--- png
+/mnt/host/gui/png/05-backspace-one.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2974 Dec 23 21:25 /mnt/host/gui/png/05-backspace-one.png
+===== 06-backspace-two
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       11674 bytes
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^w$
+$
+--- png
+/mnt/host/gui/png/06-backspace-two.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2979 Dec 23 21:25 /mnt/host/gui/png/06-backspace-two.png
+===== 07-cleared
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       1565 bytes
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+--- pdftotext (cat -A to show line ends)
+--- png
+/mnt/host/gui/png/07-cleared.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2509 Dec 23 21:25 /mnt/host/gui/png/07-cleared.png
+===== 08-retype-caret
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       11659 bytes
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^$
+$
+--- png
+/mnt/host/gui/png/08-retype-caret.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2963 Dec 23 21:25 /mnt/host/gui/png/08-retype-caret.png
+===== 09-retype-w
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       11674 bytes
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^w$
+$
+--- png
+/mnt/host/gui/png/09-retype-w.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2979 Dec 23 21:25 /mnt/host/gui/png/09-retype-w.png
+===== 10-retype-w-dot
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       10995 bytes
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^w.$
+$
+--- png
+/mnt/host/gui/png/10-retype-w-dot.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2974 Dec 23 21:25 /mnt/host/gui/png/10-retype-w-dot.png
+===== 11-retype-w-dot-dot
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       10999 bytes
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^w..$
+$
+--- png
+/mnt/host/gui/png/11-retype-w-dot-dot.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2966 Dec 23 21:25 /mnt/host/gui/png/11-retype-w-dot-dot.png
+===== 12-empty-before-paste
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       1565 bytes
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+--- pdftotext (cat -A to show line ends)
+--- png
+/mnt/host/gui/png/12-empty-before-paste.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2509 Dec 23 21:25 /mnt/host/gui/png/12-empty-before-paste.png
+===== 13-paste-w-dot-dot
+Creator:         Writer
+Producer:        LibreOffice 24.2
+Pages:           1
+Page size:       612 x 792 pts (letter)
+File size:       10999 bytes
+--- pdffonts
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+E1M1IntegratedProbe           Type 3            Custom           yes yes yes     14  0
+CAAAAA+E1M1IntegratedProbe           TrueType          WinAnsi          yes yes yes     11  0
+--- pdftotext (cat -A to show line ends)
+^w..$
+$
+--- png
+/mnt/host/gui/png/13-paste-w-dot-dot.png: PNG image data, 612 x 792, 8-bit/color RGB, non-interlaced
+-rw-rw-r-- 1 ubuntu ubuntu 2966 Dec 23 21:25 /mnt/host/gui/png/13-paste-w-dot-dot.png

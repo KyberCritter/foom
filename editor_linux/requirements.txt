@@ -1,0 +1,4 @@
+fonttools==4.60.1
+uharfbuzz==0.52.0
+pillow==13.0.0
+pycdlib==1.14.0
