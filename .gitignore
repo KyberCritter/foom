@@ -1,1 +1,10 @@
 /new-file.txt
+/DOOM/
+*.wad
+*.WAD
+*.ttf
+*.otf
+*.woff
+*.woff2
+__pycache__/
+.venv/
