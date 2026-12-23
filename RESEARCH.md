@@ -5,6 +5,16 @@ what happened to a string passed to the engine. An editor test must also show
 that the app preserves the command history while typing, editing, and wrapping.
 Neither kind of test alone establishes a playable E1M1 run.
 
+## Local test inputs
+
+- `DOOM/`: [id Software's DOOM source](https://github.com/id-Software/DOOM) at
+  `a77dfb96cb91780ca334d0d4cfd86957558007e0`.
+- `DOOM1.WAD`: the supplied 4,196,020-byte IWAD, SHA-256
+  `1d7d43be501e67d927e415e0b8f3e29c3bf33075e859721816f652a526cac771`.
+- The tests below were run on Apple Silicon macOS 27.3, with Apple Clang 21.0.0
+  for the C reference and the system CoreText where indicated. Each experiment
+  links to its reproduction instructions.
+
 ## Candidate execution paths
 
 | Path | What it can test | Known constraint |
@@ -22,7 +32,11 @@ the samples reached all 237 subsectors. Another 2,360 comparisons checked
 individual partition decisions near boundaries. Each font input represents a
 whole sampled coordinate pair, so the result establishes a baseline for BSP
 tests; the font does not traverse the tree or accept positions between samples.
-Editor behavior was not measured in this experiment.
+The [dynamic BSP experiment](bsp/DYNAMIC.md) instead shapes separate X and Y
+glyphs. Its 236 node lookups traverse the tree and matched DOOM on all 1,209
+represented coordinates in both HarfBuzz and CoreText. The 36,444-byte font
+supports 39 X and 31 Y values, with 45 direct partition boundary checks.
+Neither experiment measured editor behavior.
 
 ## Near-spawn movement
 
@@ -38,6 +52,15 @@ prefix. Seven inputs also matched CoreText. These are direct shaper tests on
 macOS; the font's glyphs are blank. The movement graph assumes fixed facing
 and clear ground, and `f` advances time without modeling the attack. The fifth
 command remains unconsumed. Neither experiment tests a playable level.
+
+## AAT state-table alternative
+
+The [AAT probe](aat_probe/README.md) uses a small synthetic state machine.
+CoreText and HarfBuzz agreed with the reference on all 15 inputs, including
+`w..f`, for which each idle tick emitted its own state. Separate buffers
+reset the state. In a font containing both `morx` and GSUB, both tested shapers
+used `morx`; adding the tables together did not cause them to run in series.
+This was a direct shaping test and did not use E1M1 data or an editor.
 
 ## Release evidence
 

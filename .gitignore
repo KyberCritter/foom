@@ -3,6 +3,7 @@
 *.wad
 *.WAD
 *.ttf
+*.ttf.json
 *.otf
 *.woff
 *.woff2
