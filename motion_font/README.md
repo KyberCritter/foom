@@ -195,3 +195,75 @@ For a future exact grounded DOOM path, `p_mobj.c` defines friction as
 with a widened signed product. The upstream stop condition checks **both**
 axes against `0x1000` and requires no forward or sideways input. Neither
 that operation nor its map/actor conditions have been implemented here.
+
+## Signed friction scan and feedback
+
+`friction.py` builds a standalone, factored GSUB implementation of the
+upstream friction multiplication: for a signed 32-bit input `v`, it computes
+`(29 * v) >> 5`, using arithmetic right shift and a sufficiently wide product.
+It does not model any other part of a DOOM tick. Input is `^`, 32 bits
+least-significant first (`a` is zero, `b` is one), and `#`. A root, 32 bit
+cells, and five temporary sign-extension cells form the register. A
+left-to-right contextual scan calculates the next product bit from the
+carry, a four-bit source history, and the still-unmodified input bit five
+positions ahead. This calculates bits 5 through 36 of the signed product,
+including sign extension and negative rounding. It does not enumerate words.
+
+`friction_feedback.py` composes that scan across `.`, `f` input characters.
+The signed initial momentum is supplied at font generation using `--initial`.
+Each character applies unconditional friction to the previous glyph-resident
+result; no external code participates between ticks. The persistent layout is
+root, 32 momentum bit cells, end marker, and consumed input markers. Five
+sign-extension scratch glyphs are expanded from the end marker for each
+operation, then collapsed. The scan and initialization wrappers use shared,
+explicitly named nested single-substitution helpers. A pending non-mark
+prevents repeated adjacent commands from being consumed together.
+
+**This is not a DOOM replay or a complete grounded movement recurrence.**
+Neither font calculates thrust, position, the speed cap, collision, or the
+two-axis stop test. In particular unconditional friction is wrong where the
+engine would stop both axes: with no movement input and both momenta below the
+stop threshold, DOOM sets both to zero, whereas applying this friction to
+`-1` leaves `-1`. `.` and `f` here select identical arithmetic steps, not
+faithful idle or fire ticks. The `w` and `s` commands are unsupported.
+Consequently no native-oracle E1M1 prefix comparison is claimed for this
+feedback font. The standalone multiplication *is* compared directly with
+the actual upstream `FixedMul` compiled from `m_fixed.c`.
+
+```sh
+python3 motion_font/friction.py /some/temporary/directory/friction.ttf
+python3 motion_font/friction_feedback.py /some/temporary/directory/feedback.ttf --initial -100000 --ticks 64
+python3 motion_font/test_friction.py
+python3 motion_font/test_friction_feedback.py
+python3 motion_font/measure_friction_feedback.py
+```
+
+The standalone HarfBuzz scan matched both Python integer arithmetic and the
+compiled upstream `FixedMul(v, 0xe800)` for 20,673 signed cases, including
+extrema, all low five-bit patterns, and random inputs. CoreText matched
+HarfBuzz and the reference on 321 selected cases. Feedback tests checked all
+prefixes through 16 ticks for 18 initial values, plus all prefixes through 32
+ticks from the minimum signed value in both engines. The tests cover
+deterministic builds and rejection of incomplete/over-budget output.
+
+Example one-sequence measurements on macOS 27.3 arm64, uharfbuzz 0.52.0 /
+HarfBuzz 12.1.0:
+
+| Budget | TTF bytes | Lookups | HB time | HarfBuzz / CoreText |
+|---:|---:|---:|---:|:---|
+| 16 | 21,336 | 401 | 1.34 ms | correct / correct |
+| 32 | 29,432 | 609 | 2.64 ms | correct / correct |
+| 64 | 45,624 | 1,025 | 5.49 ms | correct / correct |
+| 96 | 61,816 | 1,441 | 9.24 ms | correct / correct |
+| 112 | 69,916 | 1,649 | 10.86 ms | correct / correct |
+| 120 | 73,964 | 1,753 | — | unprocessed / correct |
+| 128 | 78,012 | 1,857 | — | unprocessed / correct |
+
+At 120 and 128, HarfBuzz returned the original seed and commands rather
+than applying the substitutions; even the seed alone was unprocessed with
+the 120-tick font. CoreText completed both sampled cases. The cause and
+exact boundary are unknown: this is a reproducible compatibility failure
+for these particular fonts, not a general HarfBuzz tick limit. The generator
+cap of 128 is independent of that observation. In this build the lookup count
+grows as 193 + 13 per tick, despite shared nested helpers; this and the
+shaper discrepancy are blockers for scaling toward the 1,774-tick target.
