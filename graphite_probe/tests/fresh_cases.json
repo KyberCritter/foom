@@ -1,0 +1,57 @@
+{
+  "note": "Fresh-buffer inputs for shaper-level retype/paste equivalence. Each case first shapes a prequel, then either types prefixes in brand-new shaping buffers or pastes the final text into a fresh buffer. Graphite and the GSUB control are checked separately on the same font. This tests shaper purity only, not an editor's incremental layout, IME, caret, or clipboard behavior.",
+  "cases": [
+    {
+      "id": "fresh-retype-plan-example",
+      "mode": "retype",
+      "prequel": "ssss",
+      "text": "w..f",
+      "typing_prefixes": ["w", "w.", "w..", "w..f"],
+      "expected_prefix_widths": [1607, 3314, 5121, 6824],
+      "expected_prefix_states": [
+        [[2, 2]],
+        [[2, 2], [4, 2]],
+        [[2, 2], [4, 2], [6, 2]],
+        [[2, 2], [4, 2], [6, 2], [4, -2]]
+      ],
+      "description": "Retype w..f after a negative-velocity prequel. Both idle ticks add position and 1707/1807 units."
+    },
+    {
+      "id": "fresh-paste-plan-example",
+      "mode": "paste",
+      "prequel": "dddd",
+      "text": "w..f",
+      "description": "Paste w..f after a clamped positive prequel; must equal the retype result."
+    },
+    {
+      "id": "fresh-retype-with-edit",
+      "mode": "retype",
+      "prequel": "ffff",
+      "text": "w..f",
+      "typing_prefixes": ["w", "w.d", "w.", "w..", "w..f"],
+      "description": "Type w.d, delete the d (replace text with w.), then finish w..f."
+    },
+    {
+      "id": "fresh-paste-with-edit-target",
+      "mode": "paste",
+      "prequel": "aaaa",
+      "text": "w..f",
+      "description": "Paste the edited target text in a separate fresh buffer."
+    },
+    {
+      "id": "fresh-retype-negative",
+      "mode": "retype",
+      "prequel": "wwww",
+      "text": "ssss",
+      "typing_prefixes": ["s", "ss", "sss", "ssss"],
+      "description": "Retype four negative-velocity ticks after a positive clamped prequel."
+    },
+    {
+      "id": "fresh-paste-negative",
+      "mode": "paste",
+      "prequel": "w..f",
+      "text": "ssss",
+      "description": "Paste four negative-velocity ticks after an unrelated prequel."
+    }
+  ]
+}

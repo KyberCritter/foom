@@ -120,7 +120,7 @@ The RTF check did not type or edit the text in TextEdit, and used the
 numeric diagnostic, not the first-person viewport. Other editors and
 operating systems remain unverified.
 
-## AAT state-table alternative
+## AAT and Graphite alternatives
 
 The [AAT probe](aat_probe/README.md) uses a small synthetic state machine.
 CoreText and HarfBuzz agreed with the reference on all 15 inputs, including
@@ -128,6 +128,15 @@ CoreText and HarfBuzz agreed with the reference on all 15 inputs, including
 reset the state. In a font containing both `morx` and GSUB, both tested shapers
 used `morx`; adding the tables together did not cause them to run in series.
 This was a direct shaping test and did not use E1M1 data or an editor.
+
+The [Graphite probe](graphite_probe/README.md) put a synthetic signed
+recurrence and a standard GSUB control in the same font. All 27 tests
+passed. For `w..f`, Graphite computed `(2,2)`, `(4,2)`, `(6,2)`, and
+`(4,-2)`; OpenType returned the static control glyphs. The control proves
+selection of a fallback path, not equivalent gameplay. A long backwards
+sequence exposed a separate limit: at 14 `s` ticks, raw Graphite2 returned
+advance `-2496`, while HarfBuzz's Graphite2 adapter returned `-3192`.
+No editor or non-macOS host was tested for this probe.
 
 ## Release evidence
 

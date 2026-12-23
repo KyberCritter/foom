@@ -1,0 +1,97 @@
+/*
+ * Graphite Tick Recurrence Probe (synthetic, source-only)
+ *
+ * This is a deliberately small signed-arithmetic recurrence. It is not a
+ * game, not DOOM, and not a scripted frame. It uses only ordinary Graphite
+ * positioning-table rules and user-defined slot attributes.
+ *
+ * Commands (one tick per input character):
+ *   w  +2 velocity impulse    s  -2 velocity impulse
+ *   d  +3 velocity impulse    a  -3 velocity impulse
+ *   .  idle (impulse 0; velocity still moves position for this tick)
+ *   f  reverse velocity (negate it), then move position
+ *
+ * For each tick i:
+ *   if c_i == 'f': v_i = -v_{i-1}
+ *   else:          v_i = clamp(v_{i-1} + impulse(c_i), -5, +5)
+ *   p_i = p_{i-1} + v_i
+ * with p_0 = 0, v_0 = 0. A space or unsupported glyph breaks the run and
+ * starts a fresh recurrence at the next command glyph.
+ *
+ * Observable encoding: pass 4 sets each command glyph's advance.x to
+ *   (1500 + 50 * p_i + v_i + 5) * 1m
+ * so the signed state after every tick is recoverable from that glyph's
+ * advance; total width is the sum of per-tick advances.
+ *
+ * Feature "calc" (default on):
+ *   calc=on   run the recurrence
+ *   calc=off  no positioning rules; base advances remain 600 font units
+ *
+ * The same TTF also contains a GSUB "calt" lookup in another table. Graphite
+ * shapers use this GDL/Silf path and do not run GSUB; shapers without
+ * Graphite skip the Graphite tables and use the GSUB control path.
+ */
+
+#include "stddef.gdh"
+
+Bidi = false;
+
+#define vel user1
+#define posn user2
+
+table(feature)
+  tickcalc {
+    id = "calc";
+    name.LG_USENG = string("Signed tick recurrence");
+    default = on;
+    settings {
+      on {
+        value = 1;
+        name.LG_USENG = string("On");
+      }
+      off {
+        value = 0;
+        name.LG_USENG = string("Off");
+      }
+    }
+  }
+endtable;
+
+table(glyph)
+  gW = postscript("w") { impulse = 2; };
+  gS = postscript("s") { impulse = -2; };
+  gD = postscript("d") { impulse = 3; };
+  gA = postscript("a") { impulse = -3; };
+  gF = postscript("f") { impulse = 0; };
+  gIdle = postscript("period") { impulse = 0; };
+
+  clsCmd = (gW, gS, gD, gA, gF, gIdle);
+  clsThrust = (gW, gS, gD, gA, gIdle);
+endtable;
+
+table(pos)
+if (tickcalc == on)
+
+  /* Pass 1: initialize every command slot as if it were first in its run. */
+  pass(1)
+    clsCmd { vel = impulse; posn = impulse; };
+  endpass;
+
+  /* Pass 2: velocity from the preceding command slot, left to right. */
+  pass(2)
+    clsThrust { vel = max(-5, min(5, @1.vel + impulse)); } / clsCmd _;
+    gF { vel = -@1.vel; } / clsCmd _;
+  endpass;
+
+  /* Pass 3: signed position accumulation, left to right. */
+  pass(3)
+    clsCmd { posn = @1.posn + vel; } / clsCmd _;
+  endpass;
+
+  /* Pass 4: make (position, velocity) inspectable through glyph advances. */
+  pass(4)
+    clsCmd { advance.x = (1500 + posn * 50 + vel + 5) * 1m; };
+  endpass;
+
+endif;
+endtable;

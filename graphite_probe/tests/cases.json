@@ -1,0 +1,918 @@
+{
+  "commands": "wasdf.",
+  "constants": {
+    "upm": 1000,
+    "base_advance": 600,
+    "vmax": 5,
+    "position_scale": 50,
+    "advance_base": 1500,
+    "velocity_offset": 5
+  },
+  "encoding": "advance = 1500 + 50*position + velocity + 5",
+  "decoding": "x = advance - 1505; position = (x + 25) // 50; velocity = x - 50*position",
+  "cases": [
+    {
+      "id": "empty",
+      "text": "",
+      "description": "Empty input has no glyphs and zero width.",
+      "states": [],
+      "advances": [],
+      "width": 0,
+      "graphite_glyphs": [],
+      "control_glyphs": [],
+      "control_advances": [],
+      "control_width": 0
+    },
+    {
+      "id": "idle",
+      "text": ".",
+      "description": "Idle is a real tick; at rest velocity is zero, so position and velocity stay (0,0).",
+      "states": [
+        [
+          0,
+          0
+        ]
+      ],
+      "advances": [
+        1505
+      ],
+      "width": 1505,
+      "graphite_glyphs": [
+        "period"
+      ],
+      "control_glyphs": [
+        "control.idle"
+      ],
+      "control_advances": [
+        600
+      ],
+      "control_width": 600
+    },
+    {
+      "id": "w-one-tick",
+      "text": "w",
+      "description": "One thrust tick: velocity +2, position +2.",
+      "states": [
+        [
+          2,
+          2
+        ]
+      ],
+      "advances": [
+        1607
+      ],
+      "width": 1607,
+      "graphite_glyphs": [
+        "w"
+      ],
+      "control_glyphs": [
+        "control.w"
+      ],
+      "control_advances": [
+        600
+      ],
+      "control_width": 600
+    },
+    {
+      "id": "w-dot",
+      "text": "w.",
+      "description": "Idle moves position by the retained velocity: (2,2) then (4,2).",
+      "states": [
+        [
+          2,
+          2
+        ],
+        [
+          4,
+          2
+        ]
+      ],
+      "advances": [
+        1607,
+        1707
+      ],
+      "width": 3314,
+      "graphite_glyphs": [
+        "w",
+        "period"
+      ],
+      "control_glyphs": [
+        "control.w",
+        "control.idle"
+      ],
+      "control_advances": [
+        600,
+        600
+      ],
+      "control_width": 1200
+    },
+    {
+      "id": "w-dot-dot",
+      "text": "w..",
+      "description": "Two idle ticks add 2 position each: final (6,2).",
+      "states": [
+        [
+          2,
+          2
+        ],
+        [
+          4,
+          2
+        ],
+        [
+          6,
+          2
+        ]
+      ],
+      "advances": [
+        1607,
+        1707,
+        1807
+      ],
+      "width": 5121,
+      "graphite_glyphs": [
+        "w",
+        "period",
+        "period"
+      ],
+      "control_glyphs": [
+        "control.w",
+        "control.idle",
+        "control.idle"
+      ],
+      "control_advances": [
+        600,
+        600,
+        600
+      ],
+      "control_width": 1800
+    },
+    {
+      "id": "w-dot-dot-dot",
+      "text": "w...",
+      "description": "Three idle ticks add 2 position each: final (8,2).",
+      "states": [
+        [
+          2,
+          2
+        ],
+        [
+          4,
+          2
+        ],
+        [
+          6,
+          2
+        ],
+        [
+          8,
+          2
+        ]
+      ],
+      "advances": [
+        1607,
+        1707,
+        1807,
+        1907
+      ],
+      "width": 7028,
+      "graphite_glyphs": [
+        "w",
+        "period",
+        "period",
+        "period"
+      ],
+      "control_glyphs": [
+        "control.w",
+        "control.idle",
+        "control.idle",
+        "control.idle"
+      ],
+      "control_advances": [
+        600,
+        600,
+        600,
+        600
+      ],
+      "control_width": 2400
+    },
+    {
+      "id": "w-dot-f",
+      "text": "w.f",
+      "description": "One idle differs from w..f: final (2,-2).",
+      "states": [
+        [
+          2,
+          2
+        ],
+        [
+          4,
+          2
+        ],
+        [
+          2,
+          -2
+        ]
+      ],
+      "advances": [
+        1607,
+        1707,
+        1603
+      ],
+      "width": 4917,
+      "graphite_glyphs": [
+        "w",
+        "period",
+        "f"
+      ],
+      "control_glyphs": [
+        "control.w",
+        "control.idle",
+        "control.f"
+      ],
+      "control_advances": [
+        600,
+        600,
+        600
+      ],
+      "control_width": 1800
+    },
+    {
+      "id": "w-dot-dot-f",
+      "text": "w..f",
+      "description": "PLAN example shape: two idles survive; final (4,-2), width 6824.",
+      "states": [
+        [
+          2,
+          2
+        ],
+        [
+          4,
+          2
+        ],
+        [
+          6,
+          2
+        ],
+        [
+          4,
+          -2
+        ]
+      ],
+      "advances": [
+        1607,
+        1707,
+        1807,
+        1703
+      ],
+      "width": 6824,
+      "graphite_glyphs": [
+        "w",
+        "period",
+        "period",
+        "f"
+      ],
+      "control_glyphs": [
+        "control.w",
+        "control.idle",
+        "control.idle",
+        "control.f"
+      ],
+      "control_advances": [
+        600,
+        600,
+        600,
+        600
+      ],
+      "control_width": 2400
+    },
+    {
+      "id": "w-dot-dot-dot-f",
+      "text": "w...f",
+      "description": "Three idles survive; f reverses +2 to -2 after moving to (8,2); final (6,-2).",
+      "states": [
+        [
+          2,
+          2
+        ],
+        [
+          4,
+          2
+        ],
+        [
+          6,
+          2
+        ],
+        [
+          8,
+          2
+        ],
+        [
+          6,
+          -2
+        ]
+      ],
+      "advances": [
+        1607,
+        1707,
+        1807,
+        1907,
+        1803
+      ],
+      "width": 8831,
+      "graphite_glyphs": [
+        "w",
+        "period",
+        "period",
+        "period",
+        "f"
+      ],
+      "control_glyphs": [
+        "control.w",
+        "control.idle",
+        "control.idle",
+        "control.idle",
+        "control.f"
+      ],
+      "control_advances": [
+        600,
+        600,
+        600,
+        600,
+        600
+      ],
+      "control_width": 3000
+    },
+    {
+      "id": "north-clamp",
+      "text": "wwww",
+      "description": "Velocity clamps at +5; positions are 2, 6, 11, 16.",
+      "states": [
+        [
+          2,
+          2
+        ],
+        [
+          6,
+          4
+        ],
+        [
+          11,
+          5
+        ],
+        [
+          16,
+          5
+        ]
+      ],
+      "advances": [
+        1607,
+        1809,
+        2060,
+        2310
+      ],
+      "width": 7786,
+      "graphite_glyphs": [
+        "w",
+        "w",
+        "w",
+        "w"
+      ],
+      "control_glyphs": [
+        "control.w",
+        "control.w",
+        "control.w",
+        "control.w"
+      ],
+      "control_advances": [
+        600,
+        600,
+        600,
+        600
+      ],
+      "control_width": 2400
+    },
+    {
+      "id": "south-clamp-negative",
+      "text": "ssss",
+      "description": "Negative velocities and positions; clamp at -5; total width remains positive.",
+      "states": [
+        [
+          -2,
+          -2
+        ],
+        [
+          -6,
+          -4
+        ],
+        [
+          -11,
+          -5
+        ],
+        [
+          -16,
+          -5
+        ]
+      ],
+      "advances": [
+        1403,
+        1201,
+        950,
+        700
+      ],
+      "width": 4254,
+      "graphite_glyphs": [
+        "s",
+        "s",
+        "s",
+        "s"
+      ],
+      "control_glyphs": [
+        "control.s",
+        "control.s",
+        "control.s",
+        "control.s"
+      ],
+      "control_advances": [
+        600,
+        600,
+        600,
+        600
+      ],
+      "control_width": 2400
+    },
+    {
+      "id": "east-clamp",
+      "text": "dddd",
+      "description": "Positive clamp at +5; final (18,5).",
+      "states": [
+        [
+          3,
+          3
+        ],
+        [
+          8,
+          5
+        ],
+        [
+          13,
+          5
+        ],
+        [
+          18,
+          5
+        ]
+      ],
+      "advances": [
+        1658,
+        1910,
+        2160,
+        2410
+      ],
+      "width": 8138,
+      "graphite_glyphs": [
+        "d",
+        "d",
+        "d",
+        "d"
+      ],
+      "control_glyphs": [
+        "control.d",
+        "control.d",
+        "control.d",
+        "control.d"
+      ],
+      "control_advances": [
+        600,
+        600,
+        600,
+        600
+      ],
+      "control_width": 2400
+    },
+    {
+      "id": "west-clamp-negative",
+      "text": "aaaa",
+      "description": "Negative clamp at -5; final (-18,-5).",
+      "states": [
+        [
+          -3,
+          -3
+        ],
+        [
+          -8,
+          -5
+        ],
+        [
+          -13,
+          -5
+        ],
+        [
+          -18,
+          -5
+        ]
+      ],
+      "advances": [
+        1352,
+        1100,
+        850,
+        600
+      ],
+      "width": 3902,
+      "graphite_glyphs": [
+        "a",
+        "a",
+        "a",
+        "a"
+      ],
+      "control_glyphs": [
+        "control.a",
+        "control.a",
+        "control.a",
+        "control.a"
+      ],
+      "control_advances": [
+        600,
+        600,
+        600,
+        600
+      ],
+      "control_width": 2400
+    },
+    {
+      "id": "reverse-at-rest",
+      "text": "f",
+      "description": "Reverse at rest is still a tick: (0,0).",
+      "states": [
+        [
+          0,
+          0
+        ]
+      ],
+      "advances": [
+        1505
+      ],
+      "width": 1505,
+      "graphite_glyphs": [
+        "f"
+      ],
+      "control_glyphs": [
+        "control.f"
+      ],
+      "control_advances": [
+        600
+      ],
+      "control_width": 600
+    },
+    {
+      "id": "w-then-reverse",
+      "text": "wf",
+      "description": "w gives (2,2); f negates velocity to -2 and moves position to 0.",
+      "states": [
+        [
+          2,
+          2
+        ],
+        [
+          0,
+          -2
+        ]
+      ],
+      "advances": [
+        1607,
+        1503
+      ],
+      "width": 3110,
+      "graphite_glyphs": [
+        "w",
+        "f"
+      ],
+      "control_glyphs": [
+        "control.w",
+        "control.f"
+      ],
+      "control_advances": [
+        600,
+        600
+      ],
+      "control_width": 1200
+    },
+    {
+      "id": "w-f-d",
+      "text": "wfd",
+      "description": "w (2,2), f (0,-2), d adds +3 -> velocity +1, position 1.",
+      "states": [
+        [
+          2,
+          2
+        ],
+        [
+          0,
+          -2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "advances": [
+        1607,
+        1503,
+        1556
+      ],
+      "width": 4666,
+      "graphite_glyphs": [
+        "w",
+        "f",
+        "d"
+      ],
+      "control_glyphs": [
+        "control.w",
+        "control.f",
+        "control.d"
+      ],
+      "control_advances": [
+        600,
+        600,
+        600
+      ],
+      "control_width": 1800
+    },
+    {
+      "id": "wwf-dot",
+      "text": "wwf.",
+      "description": "After wwf state is (2,-4); the idle tick moves position to -2.",
+      "states": [
+        [
+          2,
+          2
+        ],
+        [
+          6,
+          4
+        ],
+        [
+          2,
+          -4
+        ],
+        [
+          -2,
+          -4
+        ]
+      ],
+      "advances": [
+        1607,
+        1809,
+        1601,
+        1401
+      ],
+      "width": 6418,
+      "graphite_glyphs": [
+        "w",
+        "w",
+        "f",
+        "period"
+      ],
+      "control_glyphs": [
+        "control.w",
+        "control.w",
+        "control.f",
+        "control.idle"
+      ],
+      "control_advances": [
+        600,
+        600,
+        600,
+        600
+      ],
+      "control_width": 2400
+    },
+    {
+      "id": "all-commands",
+      "text": "wasdf.",
+      "description": "All six commands in one run; includes clamping, idle and zero-velocity ticks.",
+      "states": [
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          -1
+        ],
+        [
+          -2,
+          -3
+        ],
+        [
+          -2,
+          0
+        ],
+        [
+          -2,
+          0
+        ],
+        [
+          -2,
+          0
+        ]
+      ],
+      "advances": [
+        1607,
+        1554,
+        1402,
+        1405,
+        1405,
+        1405
+      ],
+      "width": 8778,
+      "graphite_glyphs": [
+        "w",
+        "a",
+        "s",
+        "d",
+        "f",
+        "period"
+      ],
+      "control_glyphs": [
+        "control.w",
+        "control.a",
+        "control.s",
+        "control.d",
+        "control.f",
+        "control.idle"
+      ],
+      "control_advances": [
+        600,
+        600,
+        600,
+        600,
+        600,
+        600
+      ],
+      "control_width": 3600
+    },
+    {
+      "id": "negative-advances",
+      "text": "ssssssss",
+      "description": "Eight s ticks reach p=-36, v=-5; the last two per-glyph advances are -50 and -300, while total width is 4554.",
+      "states": [
+        [
+          -2,
+          -2
+        ],
+        [
+          -6,
+          -4
+        ],
+        [
+          -11,
+          -5
+        ],
+        [
+          -16,
+          -5
+        ],
+        [
+          -21,
+          -5
+        ],
+        [
+          -26,
+          -5
+        ],
+        [
+          -31,
+          -5
+        ],
+        [
+          -36,
+          -5
+        ]
+      ],
+      "advances": [
+        1403,
+        1201,
+        950,
+        700,
+        450,
+        200,
+        -50,
+        -300
+      ],
+      "width": 4554,
+      "graphite_glyphs": [
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s"
+      ],
+      "control_glyphs": [
+        "control.s",
+        "control.s",
+        "control.s",
+        "control.s",
+        "control.s",
+        "control.s",
+        "control.s",
+        "control.s"
+      ],
+      "control_advances": [
+        600,
+        600,
+        600,
+        600,
+        600,
+        600,
+        600,
+        600
+      ],
+      "control_width": 4800
+    },
+    {
+      "id": "mixed-eight",
+      "text": "wwdd..ff",
+      "description": "Eight ticks with clamp, two idles and two reversals.",
+      "states": [
+        [
+          2,
+          2
+        ],
+        [
+          6,
+          4
+        ],
+        [
+          11,
+          5
+        ],
+        [
+          16,
+          5
+        ],
+        [
+          21,
+          5
+        ],
+        [
+          26,
+          5
+        ],
+        [
+          21,
+          -5
+        ],
+        [
+          26,
+          5
+        ]
+      ],
+      "advances": [
+        1607,
+        1809,
+        2060,
+        2310,
+        2560,
+        2810,
+        2550,
+        2810
+      ],
+      "width": 18516,
+      "graphite_glyphs": [
+        "w",
+        "w",
+        "d",
+        "d",
+        "period",
+        "period",
+        "f",
+        "f"
+      ],
+      "control_glyphs": [
+        "control.w",
+        "control.w",
+        "control.d",
+        "control.d",
+        "control.idle",
+        "control.idle",
+        "control.f",
+        "control.f"
+      ],
+      "control_advances": [
+        600,
+        600,
+        600,
+        600,
+        600,
+        600,
+        600,
+        600
+      ],
+      "control_width": 4800
+    }
+  ]
+}
