@@ -14,6 +14,16 @@ Neither kind of test alone establishes a playable E1M1 run.
 | Apple AAT `morx` | Scan glyphs with an [extended state table](https://developer.apple.com/fonts/TrueType-Reference-Manual/RM06/Chap6morx.html) | Evaluate as an Apple layout path; a second path is still needed for editors that do not support AAT. |
 | Graphite | Evaluate [arithmetic in shaping rules](https://github.com/silnrsi/graphite/blob/master/src/inc/opcodes.h) | Requires a Graphite-enabled host. An arithmetic test would not establish compatibility with default OpenType editors. |
 
+## E1M1 subsectors
+
+The [finite BSP experiment](bsp/README.md) shaped 3,016 sampled E1M1 coordinates
+in HarfBuzz. The result matched the original DOOM routine at every sample, and
+the samples reached all 237 subsectors. Another 2,360 comparisons checked
+individual partition decisions near boundaries. Each font input represents a
+whole sampled coordinate pair, so the result establishes a baseline for BSP
+tests; the font does not traverse the tree or accept positions between samples.
+Editor behavior was not measured in this experiment.
+
 ## Release evidence
 
 The supplied [id Software engine source](https://github.com/id-Software/DOOM)
