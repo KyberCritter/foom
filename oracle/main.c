@@ -35,11 +35,11 @@ static void observations(void) {
     }
     printf(",\"health\":%d,\"armor\":%d,\"bullets\":%d,\"kills\":%d,"
            "\"items\":%d,\"playerstate\":%d,\"enemies_alive\":%d,"
-           "\"enemy_health\":%d,\"cheats\":%d,\"episode\":%d,\"map\":%d,"
+           "\"enemy_health\":%d,\"cheats\":%d,\"episode\":%d,\"map\":%d,\"skill\":%d,"
            "\"exit_pending\":%s,\"ceilings_changed\":[",
            p->health, p->armorpoints, p->ammo[am_clip], p->killcount,
            p->itemcount, p->playerstate, alive, enemy_health,
-           p->cheats, gameepisode, gamemap,
+           p->cheats, gameepisode, gamemap, gameskill + 1,
            gameaction == ga_completed ? "true" : "false");
     for (i = 0; i < numsectors; i++) {
         if (sectors[i].ceilingheight != initial_ceilings[i]) {
@@ -64,8 +64,8 @@ static void observations(void) {
 
 int main(int argc, char **argv) {
     char *files[2]; size_t i; int output;
-    if (argc != 3 || strspn(argv[2], "w.sfadqeu") != strlen(argv[2])) {
-        fprintf(stderr, "usage: oracle WAD COMMANDS (w/s move, a/d strafe, q/e turn, u use, f fire, . idle)\n"); return 2;
+    if (argc != 3 || strspn(argv[2], "wWsSfaAdDqeu.") != strlen(argv[2])) {
+        fprintf(stderr, "usage: oracle WAD COMMANDS (w/s move, a/d strafe, uppercase runs, q/e turn, u use, f fire, . idle)\n"); return 2;
     }
     files[0] = argv[1]; files[1] = NULL;
     myargc = 1; myargv = argv;
@@ -89,10 +89,14 @@ int main(int argc, char **argv) {
         memset(&netcmds[0][gametic % BACKUPTICS], 0, sizeof(ticcmd_t));
         if (argv[2][i]=='w') netcmds[0][gametic % BACKUPTICS].forwardmove=25;
         if (argv[2][i]=='s') netcmds[0][gametic % BACKUPTICS].forwardmove=-25;
+        if (argv[2][i]=='W') netcmds[0][gametic % BACKUPTICS].forwardmove=50;
+        if (argv[2][i]=='S') netcmds[0][gametic % BACKUPTICS].forwardmove=-50;
         if (argv[2][i]=='f') netcmds[0][gametic % BACKUPTICS].buttons=BT_ATTACK;
         if (argv[2][i]=='u') netcmds[0][gametic % BACKUPTICS].buttons=BT_USE;
         if (argv[2][i]=='a') netcmds[0][gametic % BACKUPTICS].sidemove=-24;
         if (argv[2][i]=='d') netcmds[0][gametic % BACKUPTICS].sidemove=24;
+        if (argv[2][i]=='A') netcmds[0][gametic % BACKUPTICS].sidemove=-40;
+        if (argv[2][i]=='D') netcmds[0][gametic % BACKUPTICS].sidemove=40;
         if (argv[2][i]=='q') netcmds[0][gametic % BACKUPTICS].angleturn=640;
         if (argv[2][i]=='e') netcmds[0][gametic % BACKUPTICS].angleturn=-640;
         G_Ticker(); gametic++;

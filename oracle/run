@@ -4,18 +4,5 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 build=$(mktemp -d "${TMPDIR:-/tmp}/doom-oracle.XXXXXXXX")
 trap 'rm -rf "$build"' EXIT HUP INT TERM
-src="$root/DOOM/linuxdoom-1.10"
-cp "$src/r_data.c" "$build/r_data.c"
-cp "$src/r_draw.c" "$build/r_draw.c"
-cp "$src/p_setup.c" "$build/p_setup.c"
-python3 "$root/oracle/port.py" "$build"
-for f in "$src"/*.c; do
-  case "${f##*/}" in r_data.c|r_draw.c|p_setup.c) f="$build/${f##*/}";; esac
-  case "${f##*/}" in i_main.c|i_video.c|i_sound.c|i_net.c|m_misc.c) continue;; esac
-  cc -w -DNORMALUNIX -DR_OK=4 -std=gnu89 -fcommon -fwrapv -ffunction-sections -fdata-sections -I"$root/oracle" -I"$src" -c "$f" -o "$build/${f##*/}.o"
-done
-cc -w -DNORMALUNIX -DR_OK=4 -std=gnu89 -fcommon -fwrapv -ffunction-sections -fdata-sections -I"$root/oracle" -I"$src" -c "$root/oracle/main.c" -o "$build/main.o"
-cc -w -DNORMALUNIX -std=gnu89 -fcommon -fwrapv -ffunction-sections -fdata-sections -I"$root/oracle" -I"$src" -c "$root/oracle/stubs.c" -o "$build/stubs.o"
-
-cc "$build"/*.o -Wl,-dead_strip -lm -o "$build/oracle"
+"$root/oracle/build" "$build"
 "$build/oracle" "$root/DOOM1.WAD" "$1"
