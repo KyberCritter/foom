@@ -19,7 +19,7 @@ Produces:
        - HUD HP bar (0..12 pips) in the left half of y in [0, 128]
          + foreground DOOM pistol (ready / fire with muzzle flash / cool)
          + red DEAD banner (hp_0) and green/gold E1M1 CLEARED banner (c_win)
-  3. Classic DOOM-inspired 18-color CPAL palette (16 solid + 2 translucent
+  3. Classic DOOM-inspired 28-color CPAL palette (26 solid + 2 translucent
      status-tint overlays) and clean monochrome fallback outlines in glyf.
 """
 
@@ -55,7 +55,7 @@ DESCENT = 0
 PROJ_SCALE = VIEW_W / 2.0  # 512.0
 WALL_QUANT = 4  # font-unit vertical quantization for compact reusable columns
 
-# Classic DOOM-inspired CPAL palette (16 opaque + 2 translucent tints)
+# Classic DOOM-inspired CPAL palette (26 opaque + 2 translucent tints)
 PALETTE: list[tuple[float, float, float, float]] = [
     (0.11, 0.14, 0.19, 1.00),  # 0:  sky / cool hangar ceiling (#1C2430)
     (0.22, 0.19, 0.16, 1.00),  # 1:  floor / stone ground (#383029)
@@ -75,6 +75,17 @@ PALETTE: list[tuple[float, float, float, float]] = [
     (0.56, 0.10, 0.10, 1.00),  # 15: dark crimson (blood, corpse pool) (#8F1A1A)
     (0.75, 0.08, 0.08, 0.54),  # 16: translucent crimson death screen tint
     (0.06, 0.42, 0.16, 0.58),  # 17: translucent green victory screen tint
+    # Appended DOOM1.WAD PLAYPAL-derived sprite tones (indices 18..27)
+    (0.97, 0.67, 0.48, 1.00),  # 18: light peach skin highlight (#F7AB7B)
+    (0.75, 0.48, 0.29, 1.00),  # 19: tan / mid skin (#BF7B4B)
+    (0.56, 0.34, 0.20, 1.00),  # 20: dark skin / imp lit hide (#8F5633)
+    (0.62, 0.51, 0.39, 1.00),  # 21: lit khaki uniform (#9F8363)
+    (0.24, 0.44, 0.17, 1.00),  # 22: olive-green flat-top hair (#3D702B)
+    (0.00, 0.00, 0.33, 1.00),  # 23: deep navy potion shading (#000054)
+    (0.69, 0.48, 0.12, 1.00),  # 24: brass shotgun-shell rim (#B07A1F)
+    (0.42, 0.28, 0.15, 1.00),  # 25: dark brown imp hide (#6B4726)
+    (0.69, 0.69, 0.69, 1.00),  # 26: light neutral gray (spikes, bevels) (#B0B0B0)
+    (0.80, 0.00, 0.00, 1.00),  # 27: bright pure blood red (#CC0000)
 ]
 
 C_SKY = 0
@@ -95,6 +106,16 @@ C_WHITE = 14
 C_CRIMSON = 15
 C_TINT_DEAD = 16
 C_TINT_WIN = 17
+C_SKIN_LIGHT = 18
+C_SKIN_MID = 19
+C_SKIN_DARK = 20
+C_KHAKI = 21
+C_OLIVE_HAIR = 22
+C_NAVY = 23
+C_BRASS = 24
+C_IMP_HIDE = 25
+C_GRAY_LIGHT = 26
+C_BLOOD_BRIGHT = 27
 
 # Quantized screen-space projection bins
 HORIZ_BINS = ('L', 'C', 'R')
@@ -420,163 +441,163 @@ def _enemy_sprite_kind(eid: str) -> str:
 # ---------------------------------------------------------------------------
 
 _HEALTH_BONUS_ART = (
-    '  BBBB  ',
-    ' BWBBWB ',
-    '  BBBB  ',
-    ' BWWBBB ',
-    'BWWBBBBB',
-    'BWBBBBBB',
-    'BBBBBBBB',
-    ' BBBBBB ',
+    '  KDDK  ',
+    '  KBBK  ',
+    ' KBBBBK ',
+    'KBWBBBBK',
+    'KBWBBBBK',
+    'KBBBBBNK',
+    ' KNBBNK ',
+    '  KKKK  ',
 )
 
 _SHELLS_ART = (
-    ' KKKKKKKKKK ',
-    'KRRRRRRRRRRK',
-    'KYYRYYRYYRRK',
-    'KYYYYYYYYYYK',
-    'KYYKYYYYKYYK',
-    'KYYYYYYYYYYK',
-    'KSSSSSSSSSSK',
-    ' KKKKKKKKKK ',
+    'YH.YH.YH.YH.',
+    'HH.HH.HH.HH.',
+    'HD.HD.HD.HD.',
+    'VV.VV.VV.VV.',
+    'VC.VC.VC.VC.',
+    'VC.VC.VC.VC.',
+    'CC.CC.CC.CC.',
+    'CC.CC.CC.CC.',
 )
 
 _MEDIKIT_ART = (
-    ' KKKKKKKKKK ',
-    'KWWWWWWWWWWK',
-    'KWWWWRRWWWWK',
-    'KWWWRRRRWWWK',
-    'KWWWRRRRWWWK',
-    'KWWWWRRWWWWK',
-    'KWWWWWWWWWWK',
-    ' KKKKKKKKKK ',
+    '  LLLLLLLL  ',
+    ' KLSSSSSSLK ',
+    'KSLSSVVSSLSK',
+    'KSSSVVVVSSSK',
+    'KSSSVVVVSSSK',
+    'KSSSSVVSSSSK',
+    'KGGSDDDDSGGK',
+    ' KGGDDDDGGK ',
 )
 
 _ZOMBIE_ALIVE = (
-    '   KKKK   ',
-    '  KWWWWK  ',
-    '  KRRWWK  ',
-    '  KSSSSK  ',
-    ' KGGGGGGK ',
-    'KGGKKKKGGK',
-    'KGGKSSKGGK',
-    ' KGGGGGGK ',
-    '  KGGGGK  ',
-    '  KG  GK  ',
-    '  KK  KK  ',
+    '  GGGGGG  ',
+    ' GERTTREG ',
+    ' ETOYYOTE ',
+    ' JJJTTJJJ ',
+    'EJJJVVJSIJ',
+    'TJJCVVSIJH',
+    'TJCSIVJHHH',
+    '  JV  JH  ',
+    '  HJ  JH  ',
+    '  HJ  JH  ',
+    '  CC  CC  ',
 )
 
 _ZOMBIE_WIND = (
-    '   KKKK   ',
-    '  KWWWWK  ',
-    '  KRRWWK  ',
-    '  KSSSSK  ',
-    ' KGGGGGGK ',
-    'KGGKKKKGGK',
-    'KGGKSSKGYK',
-    ' KGGGGGYWK',
-    '  KGGGGGK ',
-    '  KG  GK  ',
-    '  KK  KK  ',
+    '  GGGGGG  ',
+    ' GERTTREG ',
+    ' ETOYYOTE ',
+    ' JJJTTJJTE',
+    'JSIJVVJTTE',
+    'SIJCVVJTHH',
+    'SIJCVJHHHH',
+    '  JV  JH  ',
+    '  HJ  JH  ',
+    '  HJ  JH  ',
+    '  CC  CC  ',
 )
 
 _ZOMBIE_PAIN = (
-    '  KKKK    ',
-    ' KWWWWK R ',
-    ' KRRWWKRR ',
-    ' KSSSSKR  ',
-    'KGGGRRGGK ',
-    'KGRRRRGGK ',
-    'KGGKKKKK  ',
-    ' KGGGGK   ',
-    '  KG  GK  ',
-    '  KK  KK  ',
+    '   O  GGGG',
+    '  O  GERTE',
+    '   O EOOYO',
+    ' JJJTTJJJ ',
+    'SIIJVVJJEJ',
+    'SIIJCVJHHE',
+    ' JJCVJJHH ',
+    '  JV  JH  ',
+    '  HJ  JH  ',
+    '  CC  CC  ',
 )
 
 _ZOMBIE_ATK = (
-    '   KKKK   ',
-    '  KWWWWK  ',
-    '  KRRWWK  ',
-    '  KSSSSK  ',
-    ' KGGGGGGK ',
-    'KGGKOOYYWK',
-    'KGGKOOYYWK',
-    ' KGGGGGGK ',
-    '  KGGGGK  ',
-    '  KG  GK  ',
-    '  KK  KK  ',
+    '  GGGGGG  ',
+    ' GERTTREG ',
+    ' ETOYYOTE ',
+    ' JJJTTJJO ',
+    ' OYJVVSIJO',
+    'OYWYVSIJJH',
+    ' OYJCVJHHH',
+    '  JV  JH  ',
+    '  HJ  JH  ',
+    '  HJ  JH  ',
+    '  CC  CC  ',
 )
 
 _ZOMBIE_DEAD = (
     '            ',
-    '            ',
-    '  KK  KKKK  ',
-    ' KGGKKWWWWK ',
-    'KCCGGGGGGCCK',
-    'CCCCCCCCCCCC',
+    ' CC JJVVGGGG',
+    ' CC JVVVGERG',
+    '  CC VVCVVVH',
+    ' VVCCVVVVVV ',
+    '  CCCCCCCC  ',
 )
 
 _IMP_ALIVE = (
-    ' K K  K K ',
-    ' KDDDDDDK ',
-    ' KDDRRDDK ',
-    '  KDDDDK  ',
-    ' KDDDDDDK ',
-    'KDDWWWWDDK',
-    'KDDKDDKDDK',
-    ' KDDDDDDK ',
-    '  KD  DK  ',
-    '  KD  DK  ',
-    '  KK  KK  ',
+    '   DDDD   ',
+    '  DDBBDD  ',
+    ' LDRBDRDL ',
+    'LDDWCVWDDL',
+    'BDBWDDWBDB',
+    ' DBBUUBBD ',
+    ' DBDUUBDB ',
+    ' DDB  BDD ',
+    ' DDB  BDD ',
+    '  DB  DB  ',
+    '  WW  WW  ',
 )
 
 _IMP_WIND = (
-    ' K K  K K ',
-    ' KDDDDDDK ',
-    ' KDDRRDDK ',
-    '  KDDDDK  ',
-    ' KDDDDDDK ',
-    'KDDWWWWDDK',
-    'KDDKYYKDDK',
-    ' KDDDODDK ',
-    '  KD  DK  ',
-    '  KD  DK  ',
-    '  KK  KK  ',
+    '    DDDD  ',
+    '   DDDDDD ',
+    '   DRDDRD ',
+    ' LDDWCVWDD',
+    '  DDBDDBDL',
+    'WDDDDBDBD ',
+    'WDDDBDD   ',
+    '   DBB DBB',
+    '   DDB DBB',
+    '   DB  DB ',
+    '   WW  WW ',
 )
 
 _IMP_PAIN = (
-    'K K  K K  ',
-    'KDDDDDDKR ',
-    'KDDRRDDKRR',
-    ' KDDDDK R ',
-    'KDDDRRDDK ',
-    'KDRRRRRDK ',
-    'KDDKDDK   ',
-    ' KDDDDK   ',
-    '  KD  DK  ',
-    '  KK  KK  ',
+    '     DDDD ',
+    '    DDDDDD',
+    '    DRDDRD',
+    ' L DDDDDD ',
+    '  DDBDDBDL',
+    'WDDDDBDBD ',
+    'WDDDBDD   ',
+    '   DBB DBB',
+    '   DDB DBB',
+    '   WW  WW ',
 )
 
 _IMP_ATK = (
-    ' K K  K K ',
-    ' KDDDDDDK ',
-    ' KDDRRDDK ',
-    '  KDOOK   ',
-    'KDDOYYODDK',
-    'KDKOYYOKDK',
-    ' KDKOOKDK ',
-    ' KDDDDDDK ',
-    '  KD  DK  ',
-    '  KK  KK  ',
+    'L  DDDD  L',
+    'D DDDDDD D',
+    'D DRDDRD D',
+    'DDDWCVWDDD',
+    'DDBDDDDBDD',
+    ' DBBUUBBD ',
+    ' DBDUUBDB ',
+    ' DDB  BDD ',
+    ' DDB  BDD ',
+    ' WWW  WWW ',
 )
 
 _IMP_DEAD = (
-    '            ',
-    '            ',
-    ' K KDDDDK   ',
-    'KCCDDDDDDCCK',
-    'KCCKDDDDKCCK',
-    'CCCCCCCCCCCC',
+    '     VV     ',
+    ' L  DDDD  L ',
+    ' DDBDVCVBDD ',
+    'DDLDBVCVBDLD',
+    'WDDDCVVVCDDW',
+    ' WW CCCC WW ',
 )
 
 _PISTOL_READY = (
@@ -636,10 +657,42 @@ _SPRITE_CMAP = {
     'G': C_STEEL_DARK,
     'D': C_BROWN,
     'C': C_CRIMSON,
+    'N': C_NAVY,
+    'H': C_BRASS,
+    'L': C_GRAY_LIGHT,
+    'V': C_BLOOD_BRIGHT,
 }
 
-_ZOMBIE_CMAP = dict(_SPRITE_CMAP, G=C_GREEN, S=C_STEEL_LIGHT, W=C_WHITE)
-_IMP_CMAP = dict(_SPRITE_CMAP, D=C_BROWN, W=C_WHITE)
+# Zombieman (POSS*): olive flat-top hair, peach skin, red eyes, khaki uniform,
+# bloodstains, dark steel rifle, red boots.
+_ZOMBIE_CMAP = {
+    'G': C_OLIVE_HAIR,
+    'E': C_SKIN_LIGHT,
+    'T': C_SKIN_MID,
+    'J': C_KHAKI,
+    'H': C_WALL_SHADE,
+    'S': C_STEEL_LIGHT,
+    'I': C_STEEL_DARK,
+    'R': C_RED,
+    'V': C_BLOOD_BRIGHT,
+    'C': C_CRIMSON,
+    'Y': C_YELLOW,
+    'O': C_ORANGE,
+    'W': C_WHITE,
+}
+
+# Imp (TROO*): dark brown hide, tan/brown highlights, gray-white spikes and
+# claws, bright red eyes, gaping dark-red mouth with white teeth.
+_IMP_CMAP = {
+    'D': C_IMP_HIDE,
+    'B': C_BROWN,
+    'U': C_SKIN_DARK,
+    'L': C_GRAY_LIGHT,
+    'W': C_WHITE,
+    'R': C_RED,
+    'V': C_BLOOD_BRIGHT,
+    'C': C_CRIMSON,
+}
 
 
 # ---------------------------------------------------------------------------
@@ -947,7 +1000,10 @@ class RenderAssets:
             'pk1': (_SHELLS_ART, _SPRITE_CMAP),
             'pk2': (_MEDIKIT_ART, _SPRITE_CMAP),
         }
-        order = [C_BLACK, C_BLUE, C_YELLOW, C_RED, C_STEEL_LIGHT, C_WHITE]
+        order = [
+            C_BLACK, C_NAVY, C_BLUE, C_STEEL_DARK, C_STEEL_LIGHT, C_BRASS, C_BROWN,
+            C_GRAY_LIGHT, C_WHITE, C_CRIMSON, C_BLOOD_BRIGHT, C_RED, C_ORANGE, C_YELLOW,
+        ]
         for pid, (rows, cmap) in art_map.items():
             for hb in HORIZ_BINS:
                 cx = HORIZ_CENTERS[hb]
@@ -1014,7 +1070,11 @@ class RenderAssets:
                     'dead': _ZOMBIE_DEAD,
                 },
                 _ZOMBIE_CMAP,
-                [C_BLACK, C_CRIMSON, C_GREEN, C_STEEL_LIGHT, C_WHITE, C_RED, C_ORANGE, C_YELLOW],
+                [
+                    C_BLACK, C_CRIMSON, C_BLOOD_BRIGHT, C_WALL_SHADE, C_KHAKI,
+                    C_OLIVE_HAIR, C_SKIN_MID, C_SKIN_LIGHT, C_STEEL_DARK, C_STEEL_LIGHT,
+                    C_RED, C_ORANGE, C_YELLOW, C_WHITE,
+                ],
             ),
             'imp': (
                 {
@@ -1025,7 +1085,10 @@ class RenderAssets:
                     'dead': _IMP_DEAD,
                 },
                 _IMP_CMAP,
-                [C_BLACK, C_CRIMSON, C_BROWN, C_WHITE, C_RED, C_ORANGE, C_YELLOW],
+                [
+                    C_BLACK, C_CRIMSON, C_BLOOD_BRIGHT, C_IMP_HIDE, C_BROWN,
+                    C_SKIN_DARK, C_RED, C_GRAY_LIGHT, C_WHITE,
+                ],
             ),
         }
         # Widest state art grid width per kind, used to bound occlusion column spans.
