@@ -14,8 +14,8 @@ macOS TextEdit 1.21 and Linux LibreOffice Writer 24.2.7.2):
   6. ResolvePickups     (ChainContextSubst): Pk -> zero-advance sprite overlay (door-aware)
   7. ResolveEnemies     (ChainContextSubst): E1..E4 -> zero-advance sprite overlays (door-aware)
   8. ResolveDoors       (ChainContextSubst): D1..D3 -> zero-advance closed/mid door overlays
-  9. ResolveWeapon      (SingleSubst)      : W -> zero-advance HUD ammo bar overlay
- 10. ResolveHP          (ChainContextSubst): HP -> HUD HP bar + pistol/muzzle + DEAD/WIN banner
+  9. ResolveWeapon      (SingleSubst)      : W -> zero-advance HUD ammo readout overlay
+ 10. ResolveHP          (ChainContextSubst): HP -> HUD health/arms/face/armor + pistol/muzzle + DEAD/WIN banner
  11. RenderViewport     (MultipleSubst)    : pose -> 32 deduplicated COLRv0+fallback columns
 
 Outputs COLRv0 (`COLR`/`CPAL`) color tables AND monochrome fallback outlines in `glyf`.

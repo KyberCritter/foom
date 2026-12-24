@@ -7,7 +7,7 @@ scripts, browser, or custom editor required.
 Typing commands after `^` drives a coupled 12-lane E1M1 simulation directly in
 OpenType GSUB and renders a 32-column first-person COLRv0 viewport (with
 monochrome `glyf` fallback outlines), live door/pickup/enemy overlays, pistol
-and muzzle flash, HUD health/ammo bars, and death/victory banners.
+and muzzle flash, numeric health/ammo HUD, and death/victory banners.
 
 > **Scope note:** The playable font compiles a discrete, WAD-verified 63-cell
 > E1M1 navigation graph rather than continuous 16.16 fixed-point DOOM physics.

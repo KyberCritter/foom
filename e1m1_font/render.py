@@ -15,8 +15,8 @@ Produces:
        - Pickups (Health Bonus, Shells, Medikit) at left/center/right x near/mid/far
        - Enemies (Zombieman, Imp) in alive/wind/pain/atk/dead, projected per pose
          and horizontally clipped to unoccluded raycast column runs at their depth
-       - HUD Ammo bar (0..15 pips) in the right half of y in [0, 128]
-       - HUD HP bar (0..12 pips) in the left half of y in [0, 128]
+       - HUD numeric ammo readout (0..15) in the lower-left of y in [0, 128]
+       - HUD numeric health readout, arms/face/armor panel (y in [0, 128])
          + foreground DOOM pistol (ready / fire with muzzle flash / cool)
          + red DEAD banner (hp_0) and green/gold DOOM-style results screen
          (c_win: 20 stat overlays with Kills %, Items %, Secrets, Par)
@@ -1498,19 +1498,10 @@ class RenderAssets:
                 if ev:
                     self.pose_enemy_vis[(c.id, h)] = ev
 
-    # --- HUD Ammo Panel + Ammo Pip Gauge (weapon overlay, y in [0, 128]) ---
+    # --- HUD Ammo Panel + Numeric Ammo Counter (weapon overlay, y in [0, 128]) ---
 
     def _build_weapon_ammo(self) -> None:
         ammo_base, ammo_hl, _ = _hud_panel_parts(16, 8, 200, 116)
-        gauge_base, gauge_hl, _ = _hud_panel_parts(772, 8, 1008, 116)
-        hud_base: dict[int, list[Rect]] = {}
-        for src in (ammo_base, gauge_base):
-            for col, rs in src.items():
-                hud_base.setdefault(col, []).extend(rs)
-        hud_hl: dict[int, list[Rect]] = {}
-        for src in (ammo_hl, gauge_hl):
-            for col, rs in src.items():
-                hud_hl.setdefault(col, []).extend(rs)
 
         base_order = [C_STEEL_LIGHT, C_GRAY_LIGHT, C_HUD_BG, C_BLACK]
         content_order = [
@@ -1518,11 +1509,6 @@ class RenderAssets:
             C_WHITE, C_GRAY_LIGHT,
         ]
         label_rects = _text_rects('AMMO', 108, 24, pixel=4, gap=1)
-        # Recessed pip trough + 15 slot backgrounds (x in [772, 1008])
-        pip_trough = [(784, 30, 996, 94)]
-        pip_rects = [
-            (787 + i * 14, 34, 787 + i * 14 + 10, 90) for i in range(world_mod.MAX_AMMO)
-        ]
 
         # Reuse 16 distinct ammo visuals across ready/fire/cool states
         ammo_colr_cache: dict[int, tuple[dict[int, list[Rect]], list[Rect]]] = {}
@@ -1530,18 +1516,13 @@ class RenderAssets:
             low = ammo <= 3
             fill_col = C_YELLOW if low else C_RED
             shadow_col = C_RED if low else C_CRIMSON
-            pip_col = C_YELLOW if ammo >= 4 else C_RED
             digits = _text_rects(str(ammo), 108, 48, pixel=8, gap=1, gap_px=4)
             content: dict[int, list[Rect]] = {}
-            content.setdefault(C_BLACK, []).extend(pip_trough)
             content.setdefault(C_BLACK, []).extend(_shift_rects(digits, 4, -4))
-            content.setdefault(C_STEEL_DARK, []).extend(pip_rects)
             content.setdefault(shadow_col, []).extend(_shift_rects(digits, 2, -2))
             content.setdefault(fill_col, []).extend(digits)
-            if ammo > 0:
-                content.setdefault(pip_col, []).extend(pip_rects[:ammo])
             content.setdefault(C_GRAY_LIGHT, []).extend(label_rects)
-            fb = [(16, 8, 200, 116), (772, 8, 1008, 116)] + digits + pip_rects[:ammo]
+            fb = [(16, 8, 200, 116)] + digits
             ammo_colr_cache[ammo] = (content, fb)
 
         for wst in self.world.weapon_states:
@@ -1552,8 +1533,8 @@ class RenderAssets:
             self._register_overlay_layers(
                 ov_name,
                 [
-                    (hud_base, base_order),
-                    (hud_hl, [C_STEEL_DARK]),
+                    (ammo_base, base_order),
+                    (ammo_hl, [C_STEEL_DARK]),
                     (content, content_order),
                 ],
                 fallback_rects=fb,
@@ -1743,10 +1724,9 @@ class RenderAssets:
         ]
         divider = [(160, 446, 864, 452)]
 
-        # Header + footer text
+        # Header text
         hangar = _text_rects('HANGAR', VIEW_W // 2, 514, pixel=10, gap=1)
         finished = _text_rects('FINISHED', VIEW_W // 2, 470, pixel=5, gap=1)
-        footer = _text_rects('ENTERING E1M2', VIEW_W // 2, 198, pixel=4, gap=1)
 
         # Stat labels (left-aligned at x=160) and values (right-aligned at x=864)
         label_x = 160
@@ -1794,7 +1774,7 @@ class RenderAssets:
         header_cr: dict[int, list[Rect]] = {
             C_BLACK: _shift_rects(hangar, 4, -4) + _shift_rects(finished, 2, -2),
             C_YELLOW: hangar,
-            C_WHITE: finished + footer,
+            C_WHITE: finished,
         }
         header_order = [C_BLACK, C_YELLOW, C_WHITE]
 
@@ -1829,7 +1809,6 @@ class RenderAssets:
                     list(panel_fb)
                     + list(hangar)
                     + list(finished)
-                    + list(footer)
                     + list(label_rects)
                     + list(value_rects)
                 )
