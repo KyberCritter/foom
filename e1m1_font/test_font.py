@@ -395,9 +395,110 @@ def main() -> None:
                 ov_g = glyf[f'ov_hp_{v}_{phase}']
                 assert ov_g.numberOfContours > 0, f'Empty fallback contour on ov_hp_{v}_{phase}'
                 assert ov_g.xMin <= -1000 and ov_g.yMin <= 32, f'ov_hp_{v}_{phase} missing HP bar bounds'
-        # Bug 4: audit ResolveHP covers 100% of poses for every alive HP state and phase
+        # Victory HUD overlays keep HUD bounds, stay non-empty, and carry no full-viewport tint
+        for v in range(1, world_mod.MAX_HP + 1):
+            win_g = glyf[f'ov_hp_{v}_win']
+            assert win_g.numberOfContours > 0, f'Empty fallback contour on ov_hp_{v}_win'
+            assert win_g.xMin <= -1000 and win_g.yMin <= 32, f'ov_hp_{v}_win missing HUD bounds'
+            assert not (win_g.xMin == -1024 and win_g.xMax == 0 and win_g.yMax == 640), (
+                f'Full-viewport tint leaked into ov_hp_{v}_win fallback!'
+            )
+            assert win_g.xMax < 0, f'ov_hp_{v}_win fallback spans full viewport width'
+        # Results screen overlays: all 20 ov_win_stats_i{I}_k{K} glyphs exist with
+        # non-empty fallback contours (no tint rect) and distinct COLRv0 layer geometry.
+        colr_layers = tt['COLR'].ColorLayers
+        win_stat_names = [f'ov_win_stats_i{i}_k{k}' for i in range(4) for k in range(5)]
+        win_stat_geom: dict[tuple, str] = {}
+        for name in win_stat_names:
+            assert name in glyph_order, f'Missing results overlay glyph {name}'
+            g = glyf[name]
+            assert g.numberOfContours > 0, f'Empty fallback outline on {name}'
+            assert not (g.xMin == -1024 and g.xMax == 0 and g.yMax == 640), (
+                f'Tint rect leaked into monochrome fallback glyf of {name}'
+            )
+            layers = colr_layers.get(name, [])
+            assert layers, f'Missing COLRv0 layers on {name}'
+            assert any(ly.colorID == render_mod.C_TINT_WIN for ly in layers), (
+                f'{name} missing green C_TINT_WIN backdrop layer'
+            )
+            geom = tuple((ly.colorID, tuple(glyf[ly.name].coordinates)) for ly in layers)
+            assert geom not in win_stat_geom, (
+                f'{name} has identical COLRv0 geometry to {win_stat_geom.get(geom)}'
+            )
+            win_stat_geom[geom] = name
+        assert len(win_stat_geom) == 20, f'Expected 20 distinct results overlays, got {len(win_stat_geom)}'
+
+        # Audit ResolveWinStats subtables: every (items, kills) combination maps to
+        # the matching ov_win_stats_i{I}_k{K} glyph.
         liga_indices = tt['GSUB'].table.FeatureList.FeatureRecord[0].Feature.LookupListIndex
-        resolve_hp_lk = tt['GSUB'].table.LookupList.Lookup[liga_indices[8]]
+        assert len(liga_indices) == 11, f'Expected 11 liga lookups, got {len(liga_indices)}'
+        lookups_list = tt['GSUB'].table.LookupList.Lookup
+        resolve_win_lk = lookups_list[liga_indices[4]]
+        win_stat_map: dict[tuple[int, int], str] = {}
+        for st_sub in resolve_win_lk.SubTable:
+            inner = getattr(st_sub, 'ExtSubTable', st_sub)
+            if inner.BacktrackCoverage[-1].glyphs != ['pose_win']:
+                continue
+            inp_glyphs = list(inner.InputCoverage[0].glyphs)
+            assert inp_glyphs, 'Empty ResolveWinStats input coverage'
+            items_count = int(inp_glyphs[0].split('_')[-1], 2).bit_count()
+            assert all(
+                int(g.split('_')[-1], 2).bit_count() == items_count for g in inp_glyphs
+            ), f'Mixed item counts in ResolveWinStats input: {inp_glyphs}'
+            la_covs = inner.LookAheadCoverage
+            assert len(la_covs) == 5, f'Expected 5 lookahead slots, got {len(la_covs)}'
+            kills_count = 0
+            for i in range(4):
+                eid = f'e{i + 1}'
+                la_glyphs = set(la_covs[1 + i].glyphs)
+                if la_glyphs == {f'{eid}_dead'}:
+                    kills_count += 1
+                else:
+                    assert f'{eid}_dead' not in la_glyphs, (
+                        f'Unexpected mixed dead/alive lookahead for {eid}: {sorted(la_glyphs)[:4]}'
+                    )
+                    assert la_glyphs, f'Empty alive lookahead for {eid}'
+            helper_idx = inner.SubstLookupRecord[0].LookupListIndex
+            helper_lk = lookups_list[helper_idx]
+            helper_sub = getattr(helper_lk.SubTable[0], 'ExtSubTable', helper_lk.SubTable[0])
+            assert type(helper_sub).__name__ == 'SingleSubst', (
+                f'Expected SingleSubst helper, got {type(helper_sub).__name__}'
+            )
+            mapping = helper_sub.mapping
+            targets = {mapping[g] for g in inp_glyphs}
+            assert len(targets) == 1, f'Inconsistent targets in ResolveWinStats helper: {targets}'
+            key = (items_count, kills_count)
+            target = next(iter(targets))
+            if key in win_stat_map:
+                assert win_stat_map[key] == target, (
+                    f'Conflicting ResolveWinStats targets for {key}: '
+                    f'{win_stat_map[key]!r} vs {target!r}'
+                )
+            else:
+                win_stat_map[key] = target
+        assert len(win_stat_map) == 20, f'Expected 20 ResolveWinStats combos, got {len(win_stat_map)}'
+        assert len(resolve_win_lk.SubTable) == 64, (
+            f'Expected 4*16=64 ResolveWinStats subtables, got {len(resolve_win_lk.SubTable)}'
+        )
+        for items_count in range(4):
+            for kills_count in range(5):
+                key = (items_count, kills_count)
+                expected = f'ov_win_stats_i{items_count}_k{kills_count}'
+                assert win_stat_map.get(key) == expected, (
+                    f'ResolveWinStats {key} -> {win_stat_map.get(key)!r}, expected {expected!r}'
+                )
+
+        # Confirm ResolvePickups never matches results overlays (inputs are raw pk_* only)
+        resolve_pk_lk = lookups_list[liga_indices[5]]
+        win_stat_set = set(win_stat_names)
+        for st_sub in resolve_pk_lk.SubTable:
+            inner = getattr(st_sub, 'ExtSubTable', st_sub)
+            for cov in inner.InputCoverage:
+                overlap = win_stat_set & set(cov.glyphs)
+                assert not overlap, f'ResolvePickups input coverage includes {sorted(overlap)[:3]}'
+
+        # Bug 4: audit ResolveHP covers 100% of poses for every alive HP state and phase
+        resolve_hp_lk = lookups_list[liga_indices[9]]
         all_pose_names = {f'pose_{c.id}_h{h}' for c in w.cells for h in range(world_mod.NUM_HEADINGS)}
         covered_poses = set()
         for st_sub in resolve_hp_lk.SubTable:
@@ -406,7 +507,10 @@ def main() -> None:
                 covered_poses.update(inner.BacktrackCoverage[-1].glyphs)
         missing_poses = all_pose_names - covered_poses
         assert not missing_poses, f'ResolveHP missing poses: {sorted(missing_poses)[:10]}'
-        print(f'  PASS: COLRv0 + CPAL + GSUB(liga) + monochrome fallback + ResolveHP 100% pose coverage verified ({len(col_glyphs)} unique columns).')
+        print(
+            f'  PASS: COLRv0 + CPAL + GSUB(liga) + monochrome fallback + 20 distinct results overlays '
+            f'+ ResolveWinStats mapping + ResolveHP 100% pose coverage verified ({len(col_glyphs)} unique columns).'
+        )
 
         # Compile Swift CoreText harness
         swift_src = td_path / 'ct_verify.swift'
@@ -463,6 +567,15 @@ def main() -> None:
             exp_len = 12 * len(cmds) + 42
             assert len(hb_ids) == exp_len, f'{label}: expected {exp_len} glyphs, got {len(hb_ids)}'
             tail = [glyph_order[i] for i in hb_ids[-10:]]
+            if label == 't85_win':
+                ct_tail = [glyph_order[i] for i in ct_ids[-10:]]
+                assert tail[3] == 'ov_win_stats_i3_k4', (
+                    f'HarfBuzz t85_win Pk slot = {tail[3]!r}, expected ov_win_stats_i3_k4'
+                )
+                assert ct_tail[3] == 'ov_win_stats_i3_k4', (
+                    f'CoreText t85_win Pk slot = {ct_tail[3]!r}, expected ov_win_stats_i3_k4'
+                )
+                print('  PASS: t85_win emits ov_win_stats_i3_k4 in both HarfBuzz and CoreText (Pk slot).')
             print(f'  {label:16s} (t={len(cmds):2d}): len={len(hb_ids):4d} adv={sum(hb_advs):6.1f}  ov={tail}')
         print(f'  PASS: 100% identical glyph IDs & advances across all {len(milestones)} milestones!')
 

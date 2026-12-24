@@ -451,6 +451,16 @@ def main() -> None:
             assert sh['layoutManagerGlyphCount'] == len(hb_ids), (
                 f'NSLayoutManager glyph count mismatch on {lbl}: {sh["layoutManagerGlyphCount"]} != {len(hb_ids)}'
             )
+            if lbl == 'win':
+                hb_names = [glyph_order[i] for i in hb_ids]
+                ct_names = [glyph_order[i] for i in sh['ids']]
+                assert hb_names[-7] == 'ov_win_stats_i3_k4', (
+                    f'HarfBuzz win Pk slot = {hb_names[-7]!r}, expected ov_win_stats_i3_k4'
+                )
+                assert ct_names[-7] == 'ov_win_stats_i3_k4', (
+                    f'CoreText win Pk slot = {ct_names[-7]!r}, expected ov_win_stats_i3_k4'
+                )
+                print('  PASS: win emits ov_win_stats_i3_k4 in both HarfBuzz and CoreText (Pk slot).')
             print(
                 f'  {lbl:14s}: glyphs={len(hb_ids):4d}  adv={sum(hb_advs):6.1f}  '
                 f'colr_layers={sum(hb_layers):4d}  HB={hb_ms:5.2f}ms  CT={sh["ms"]:5.2f}ms  MATCH'

@@ -10,12 +10,13 @@ macOS TextEdit 1.21 and Linux LibreOffice Writer 24.2.7.2):
   2. TickStep           (ChainContextSubst): exact 12-lane E1M1 simulation
   3. HideNonFinal       (ChainContextSubst): hide all non-final tick glyphs
   4. CombinePose        (LigatureSubst)    : Cell + Heading -> pose_{c}_{h} | pose_win
-  5. ResolvePickups     (ChainContextSubst): Pk -> zero-advance sprite overlay (door-aware)
-  6. ResolveEnemies     (ChainContextSubst): E1..E4 -> zero-advance sprite overlays (door-aware)
-  7. ResolveDoors       (ChainContextSubst): D1..D3 -> zero-advance closed/mid door overlays
-  8. ResolveWeapon      (SingleSubst)      : W -> zero-advance HUD ammo bar overlay
-  9. ResolveHP          (ChainContextSubst): HP -> HUD HP bar + pistol/muzzle + DEAD/WIN banner
- 10. RenderViewport     (MultipleSubst)    : pose -> 32 deduplicated COLRv0+fallback columns
+  5. ResolveWinStats    (ChainContextSubst): Pk -> results overlay on pose_win (items/kills)
+  6. ResolvePickups     (ChainContextSubst): Pk -> zero-advance sprite overlay (door-aware)
+  7. ResolveEnemies     (ChainContextSubst): E1..E4 -> zero-advance sprite overlays (door-aware)
+  8. ResolveDoors       (ChainContextSubst): D1..D3 -> zero-advance closed/mid door overlays
+  9. ResolveWeapon      (SingleSubst)      : W -> zero-advance HUD ammo bar overlay
+ 10. ResolveHP          (ChainContextSubst): HP -> HUD HP bar + pistol/muzzle + DEAD/WIN banner
+ 11. RenderViewport     (MultipleSubst)    : pose -> 32 deduplicated COLRv0+fallback columns
 
 Outputs COLRv0 (`COLR`/`CPAL`) color tables AND monochrome fallback outlines in `glyf`.
 """
@@ -550,7 +551,51 @@ def build_playable_font(
             ov_helper_cache[key] = add_helper({g: target for g in inputs})
         return ov_helper_cache[key]
 
-    # --- 5. ResolvePickups (ChainContextSubst) ---
+    # --- 5. ResolveWinStats (ChainContextSubst) ---
+    # Frame: [pose, D1, D2, D3, Pk, W, E1, E2, E3, E4, HP]
+    # On pose_win, replace the raw Pk slot with the results screen overlay for
+    # exact items count (popcount of 3-bit pickup mask) and kills count (0..4).
+    pk_by_count: dict[int, list[str]] = {n: [] for n in range(4)}
+    for s in all_pk:
+        mask = int(s.split('_')[-1], 2)
+        pk_by_count[mask.bit_count()].append(s)
+    win_enemy_ids = ('e1', 'e2', 'e3', 'e4')
+    dead_states = {eid: [f'{eid}_dead'] for eid in win_enemy_ids}
+    alive_states = {
+        eid: [s for s in all_enemy_lists[eid] if s != f'{eid}_dead']
+        for eid in win_enemy_ids
+    }
+    win_subs: list[ot.ChainContextSubst] = []
+    all_win_stats_set: set[str] = set()
+    for items_count in range(4):
+        inp = pk_by_count[items_count]
+        if not inp:
+            continue
+        for kill_mask in range(16):
+            kills_count = kill_mask.bit_count()
+            target = assets.win_stat_overlays[(items_count, kills_count)]
+            all_win_stats_set.add(target)
+            la = [all_wpn] + [
+                dead_states[win_enemy_ids[i]] if (kill_mask >> i) & 1 else alive_states[win_enemy_ids[i]]
+                for i in range(4)
+            ]
+            win_subs.append(
+                mk_chain(
+                    [['pose_win'], all_d1, all_d2, all_d3],
+                    inp,
+                    la,
+                    ov_helper(inp, target),
+                )
+            )
+    all_win_stats = sorted(all_win_stats_set)
+    resolve_win_stats_lk = ot.Lookup()
+    resolve_win_stats_lk.LookupType = 6
+    resolve_win_stats_lk.LookupFlag = 0
+    resolve_win_stats_lk.SubTable = win_subs
+    resolve_win_stats_idx = len(lookups)
+    lookups.append(resolve_win_stats_lk)
+
+    # --- 6. ResolvePickups (ChainContextSubst) ---
     # Frame: [pose, D1, D2, D3, Pk, W, E1, E2, E3, E4, HP]
     # BT for Pk (4): [pose, D1, D2, D3]
     pk_subs: list[ot.ChainContextSubst] = []
@@ -585,7 +630,9 @@ def build_playable_font(
                 mk_chain([pose_grp, d1_c, d2_c, d3_c], uncollected_states, [], ov_helper(uncollected_states, gname))
             )
     pk_subs.append(mk_chain([], all_pk, [], pk_to_blank))
-    all_ov_pk = sorted(all_ov_pk_set, key=gid_map.__getitem__)
+    # Win-results overlays also occupy the Pk slot on pose_win, so include them
+    # in the allowed backtrack set for ResolveEnemies and ResolveHP.
+    all_ov_pk = sorted(all_ov_pk_set | all_win_stats_set, key=gid_map.__getitem__)
 
     resolve_pk_lk = ot.Lookup()
     resolve_pk_lk.LookupType = 6
@@ -594,7 +641,7 @@ def build_playable_font(
     resolve_pk_idx = len(lookups)
     lookups.append(resolve_pk_lk)
 
-    # --- 6. ResolveEnemies (ChainContextSubst) ---
+    # --- 7. ResolveEnemies (ChainContextSubst) ---
     # Runs left-to-right over E1, E2, E3, E4 while D1, D2, D3 are still RAW!
     e_subs: list[ot.ChainContextSubst] = []
     all_ov_e: dict[str, list[str]] = {}
@@ -640,7 +687,7 @@ def build_playable_font(
     resolve_e_idx = len(lookups)
     lookups.append(resolve_e_lk)
 
-    # --- 7. ResolveDoors (ChainContextSubst) ---
+    # --- 8. ResolveDoors (ChainContextSubst) ---
     # Runs left-to-right over D1, D2, D3 after Pk and E1..E4 have read raw door states!
     d_subs: list[ot.ChainContextSubst] = []
     all_ov_d: dict[str, list[str]] = {}
@@ -675,7 +722,7 @@ def build_playable_font(
     resolve_d_idx = len(lookups)
     lookups.append(resolve_d_lk)
 
-    # --- 8. ResolveWeapon (SingleSubst) ---
+    # --- 9. ResolveWeapon (SingleSubst) ---
     w_ov_map = {wst: assets.weapon_overlays[wst] for wst in all_wpn}
     resolve_w_idx = len(lookups)
     lookups.append(mk_single(w_ov_map))
@@ -685,7 +732,7 @@ def build_playable_font(
         for phase in ('ready', 'fire', 'cool')
     }
 
-    # --- 9. ResolveHP (ChainContextSubst) ---
+    # --- 10. ResolveHP (ChainContextSubst) ---
     # BT (10): [pose, ov_d1, ov_d2, ov_d3, ov_pk, ov_w, ov_e1, ov_e2, ov_e3, ov_e4]
     hp_subs: list[ot.ChainContextSubst] = []
     # Death banner (hp_0)
@@ -742,7 +789,7 @@ def build_playable_font(
     resolve_hp_idx = len(lookups)
     lookups.append(resolve_hp_lk)
 
-    # --- 10. RenderViewport (MultipleSubst) ---
+    # --- 11. RenderViewport (MultipleSubst) ---
     render_vp_idx = len(lookups)
     lookups.append(mk_multi({pose: cols for pose, cols in assets.pose_columns.items()}))
 
@@ -752,6 +799,7 @@ def build_playable_font(
         tickstep_idx,
         hide_idx,
         combine_pose_idx,
+        resolve_win_stats_idx,
         resolve_pk_idx,
         resolve_e_idx,
         resolve_d_idx,

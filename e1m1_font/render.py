@@ -18,7 +18,8 @@ Produces:
        - HUD Ammo bar (0..15 pips) in the right half of y in [0, 128]
        - HUD HP bar (0..12 pips) in the left half of y in [0, 128]
          + foreground DOOM pistol (ready / fire with muzzle flash / cool)
-         + red DEAD banner (hp_0) and green/gold E1M1 CLEARED banner (c_win)
+         + red DEAD banner (hp_0) and green/gold DOOM-style results screen
+         (c_win: 20 stat overlays with Kills %, Items %, Secrets, Par)
   3. Classic DOOM-inspired 28-color CPAL palette (26 solid + 2 translucent
      status-tint overlays) and clean monochrome fallback outlines in glyf.
 """
@@ -221,6 +222,13 @@ def _text_rects(
                 else:
                     c += 1
     return rects
+
+
+def _text_width(text: str, pixel: int, gap: int = 1, gap_px: int | None = None) -> int:
+    """Return total pixel width of `text` as laid out by `_text_rects`."""
+    gap_units = gap * pixel if gap_px is None else gap_px
+    step = 5 * pixel + gap_units
+    return len(text) * step - gap_units if text else 0
 
 
 def _sprite_grid_rects(
@@ -1030,6 +1038,9 @@ class RenderAssets:
         self.hp_overlays: dict[str, str] = {}
         self._build_hp_and_banners()
 
+        self.win_stat_overlays: dict[tuple[int, int], str] = {}
+        self._build_win_results()
+
         # Precompute per-pose visibility mappings for ContextualOverlays
         self.pose_door_spans: dict[str, dict[str, tuple[int, int, int, int]]] = {}
         self.door_overlay_glyphs: dict[tuple[tuple[int, int, int, int], str], str] = {}
@@ -1691,22 +1702,12 @@ class RenderAssets:
         )
         self.hp_overlays['ov_hp_0_dead'] = 'ov_hp_0_dead'
 
-        # VICTORY banner (c_win): STFEVL0 grin + translucent green tint + "E1M1 CLEARED"
-        win_box_outer = [(72, 276, 952, 492)]
-        win_box_inner = [(88, 292, 936, 476)]
-        win_text_top = _text_rects('E1M1', VIEW_W // 2, 396, pixel=12, gap=1)
-        win_text_bot = _text_rects('CLEARED', VIEW_W // 2, 316, pixel=12, gap=1)
-        win_banner_cr = {
-            C_TINT_WIN: [(0, VIEW_Y0, VIEW_W, VIEW_Y1)],
-            C_YELLOW: win_box_outer,
-            C_BLACK: win_box_inner,
-            C_GREEN: [(100, 304, 924, 464)],
-            C_WHITE: win_text_top + win_text_bot,
-        }
-        win_banner_ord = [C_TINT_WIN, C_YELLOW, C_BLACK, C_GREEN, C_WHITE]
+        # VICTORY HUD (c_win): STFEVL0 evil grin + bottom HUD only.
+        # The full-viewport results screen (tint + panel + stats) is drawn by
+        # the separate ov_win_stats_i{I}_k{K} overlay in the Pk slot.
         for hp_val in range(1, world_mod.MAX_HP + 1):
             content, digit_fill = hp_content(hp_val, 'win')
-            win_fb = list(hud_fb_base) + list(digit_fill) + list(win_text_top) + list(win_text_bot)
+            win_fb = list(hud_fb_base) + list(digit_fill)
             ov_name = f'ov_hp_{hp_val}_win'
             self._register_overlay_layers(
                 ov_name,
@@ -1714,8 +1715,134 @@ class RenderAssets:
                     (hud_base, base_order),
                     (hud_hl, [C_STEEL_DARK]),
                     (content, content_order),
-                    (win_banner_cr, win_banner_ord),
                 ],
                 fallback_rects=win_fb,
             )
             self.hp_overlays[ov_name] = ov_name
+
+    # --- DOOM-style intermission / results screen (20 stat combos) ---
+
+    def _build_win_results(self) -> None:
+        """Build ov_win_stats_i{items}_k{kills} for items in 0..3, kills in 0..4.
+
+        Viewport bounds are x in [0, 1024], y in [128, 640]; the bottom HUD band
+        y in [0, 128] stays completely clear so STBAR + Doomguy's grin remain visible.
+        """
+        tint_rect = (0, VIEW_Y0, VIEW_W, VIEW_Y1)
+        outer_rect = (76, 164, 948, 604)
+        black_rect = (88, 176, 936, 592)
+        inner_rect = (96, 184, 928, 584)
+        # Beveled gold frame highlights (top/left) and shadows (bottom/right)
+        bevel_hi = [
+            (76, 596, 948, 604),
+            (76, 172, 84, 596),
+        ]
+        bevel_lo = [
+            (76, 164, 948, 172),
+            (940, 172, 948, 596),
+        ]
+        divider = [(160, 446, 864, 452)]
+
+        # Header + footer text
+        hangar = _text_rects('HANGAR', VIEW_W // 2, 514, pixel=10, gap=1)
+        finished = _text_rects('FINISHED', VIEW_W // 2, 470, pixel=5, gap=1)
+        footer = _text_rects('ENTERING E1M2', VIEW_W // 2, 198, pixel=4, gap=1)
+
+        # Stat labels (left-aligned at x=160) and values (right-aligned at x=864)
+        label_x = 160
+        value_x = 864
+        row_specs = (
+            ('KILLS', 396),
+            ('ITEMS', 344),
+            ('SECRETS', 292),
+            ('PAR', 240),
+        )
+        label_rects: list[Rect] = []
+        for text, y0 in row_specs:
+            w_txt = _text_width(text, pixel=6, gap=1)
+            label_rects.extend(_text_rects(text, label_x + w_txt // 2, y0, pixel=6, gap=1))
+
+        par_rects = _text_rects(
+            '0:30',
+            value_x - _text_width('0:30', pixel=6, gap=1) // 2,
+            240,
+            pixel=6,
+            gap=1,
+        )
+
+        # Monochrome fallback frame: thin panel border outline + divider
+        # (no translucent tint rects, no solid viewport fill)
+        panel_fb = [
+            (76, 596, 948, 604),
+            (76, 164, 948, 172),
+            (76, 172, 84, 596),
+            (940, 172, 948, 596),
+            (88, 176, 936, 184),
+            (88, 584, 936, 592),
+            (88, 184, 96, 584),
+            (928, 184, 936, 584),
+        ] + divider
+
+        panel_base_cr: dict[int, list[Rect]] = {
+            C_YELLOW: [outer_rect],
+            C_ORANGE: bevel_lo,
+            C_WHITE: bevel_hi,
+            C_BLACK: [black_rect],
+        }
+        panel_base_order = [C_YELLOW, C_ORANGE, C_WHITE, C_BLACK]
+
+        header_cr: dict[int, list[Rect]] = {
+            C_BLACK: _shift_rects(hangar, 4, -4) + _shift_rects(finished, 2, -2),
+            C_YELLOW: hangar,
+            C_WHITE: finished + footer,
+        }
+        header_order = [C_BLACK, C_YELLOW, C_WHITE]
+
+        for items_count in range(4):
+            items_pct = items_count * 100 // 3
+            items_str = f'{items_pct}%'
+            items_rects = _text_rects(
+                items_str,
+                value_x - _text_width(items_str, pixel=6, gap=1) // 2,
+                344,
+                pixel=6,
+                gap=1,
+            )
+            for kills_count in range(5):
+                kills_pct = kills_count * 100 // 4
+                kills_str = f'{kills_pct}%'
+                kills_rects = _text_rects(
+                    kills_str,
+                    value_x - _text_width(kills_str, pixel=6, gap=1) // 2,
+                    396,
+                    pixel=6,
+                    gap=1,
+                )
+                value_rects = kills_rects + items_rects + par_rects
+                content_cr: dict[int, list[Rect]] = {
+                    C_BLACK: _shift_rects(value_rects, 3, -3) + _shift_rects(label_rects, 3, -3),
+                    C_YELLOW: value_rects + divider,
+                    C_GRAY_LIGHT: label_rects,
+                }
+                content_order = [C_BLACK, C_YELLOW, C_GRAY_LIGHT]
+                fb = (
+                    list(panel_fb)
+                    + list(hangar)
+                    + list(finished)
+                    + list(footer)
+                    + list(label_rects)
+                    + list(value_rects)
+                )
+                ov_name = f'ov_win_stats_i{items_count}_k{kills_count}'
+                self._register_overlay_layers(
+                    ov_name,
+                    [
+                        ({C_TINT_WIN: [tint_rect]}, [C_TINT_WIN]),
+                        (panel_base_cr, panel_base_order),
+                        ({C_TINT_WIN: [inner_rect]}, [C_TINT_WIN]),
+                        (header_cr, header_order),
+                        (content_cr, content_order),
+                    ],
+                    fallback_rects=fb,
+                )
+                self.win_stat_overlays[(items_count, kills_count)] = ov_name
