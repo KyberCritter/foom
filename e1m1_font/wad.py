@@ -465,7 +465,8 @@ class E1M1Map:
         # 10: Zombieman in Zigzag room north end (opts=15, all skills)
         # 16: Imp in Dark room guarding Door 3 (opts=15, all skills)
         # 63: Imp in Exit room guarding exit switch (opts=12, UV/MP)
-        return [by_idx[87], by_idx[10], by_idx[16], by_idx[63]]
+        # 112: Shotgun Guy on Dark room elevated platform (opts=12, UV/MP)
+        return [by_idx[87], by_idx[10], by_idx[16], by_idx[63], by_idx[112]]
 
     def route_pickups(self) -> list[Thing]:
         """Real E1M1 pickups along the Hangar -> Exit progression route."""

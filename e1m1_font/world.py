@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Scott Ratchford. MIT; see LICENSE.
 # Note: Navigation graph, doors, exit switch, enemies, and pickups are derived
 # from DOOM1.WAD (id Software shareware WAD) via wad.py.
-"""E1M1 coupled 12-lane finite-state simulation and WAD-verified nav graph.
+"""E1M1 coupled 13-lane finite-state simulation and WAD-verified nav graph.
 
 Slot order per tick (single left-to-right TickStep ChainContextSubst lookup):
   0. Cell     - walkable E1M1 node (c00..cNN) plus c_win
@@ -15,7 +15,8 @@ Slot order per tick (single left-to-right TickStep ChainContextSubst lookup):
   8. E2       - Zombieman thing #10 (2912, -2816), Zigzag room   (2 HP, 1 dmg)
   9. E3       - Imp       thing #16 (3008, -4416), Dark room     (3 HP, 2 dmg)
  10. E4       - Imp       thing #63 (3008, -4816), Exit room     (3 HP, 2 dmg)
- 11. HP       - player health 0..12 (MAX_HP=12, start 10; 0 = DEAD)
+ 11. E5       - Shotgun Guy thing #112 (3072, -4256), Dark room platform (2 HP, 2 dmg)
+ 12. HP       - player health 0..12 (MAX_HP=12, start 10; 0 = DEAD)
 
 Ordering guarantees same-tick coupling:
   - Cell/Heading update before Doors, Pickups, Weapon, Enemies, HP.
@@ -231,6 +232,15 @@ _WAYPOINTS: list[tuple[int, int, str]] = [
     (2384, -2320, 'computer'),  # c78: east corridor north
     (2384, -2448, 'computer'),  # c79: east corridor (north of c29)
     (2000, -2624, 'computer'),  # c80: south corridor west (south of c24)
+    # Cardinal-only connectors on the main route (appended to keep c00..c80 IDs stable)
+    (2944, -2784, 'zigzag'),  # c81: funnel east step (E from c38)
+    (3008, -2912, 'zigzag'),  # c82: funnel east step (E from c39, S to c41)
+    (2624, -2624, 'zigzag'),  # c83: align c34 -> c83 (E) -> c35 (S)
+    (3008, -4416, 'dark'),    # c84: align c55 -> c84 (S) -> c56 (W)
+    (2880, -4480, 'dark'),    # c85: align c56 -> c85 (S) -> c57 (E)
+    (1184, -3520, 'hangar'),  # c86: align c06 -> c86 (S) -> c07 (E)
+    (1312, -2528, 'hangar'),  # c87: align c19 -> c87 (N) -> c88 (E)
+    (1440, -2528, 'hangar'),  # c88: align c88 (N) -> c20
 ]
 
 
@@ -339,12 +349,13 @@ class E1M1World:
                         door_id = self.door_by_sector[blk_sec]
                     else:
                         continue
-                # Keep angle tight to octant center (<= 28 deg) so facing matches travel
+                # Keep angle tight to octant center (<= 12 deg) so facing matches travel
+                # and no off-angle/diagonal-only shortcuts exist between aligned cells.
                 h = _angle_to_heading(b.x - a.x, b.y - a.y)
                 ang_deg = math.degrees(math.atan2(b.y - a.y, b.x - a.x)) % 360.0
                 target_deg = h * 45.0
                 adiff = abs(((ang_deg - target_deg + 180.0) % 360.0) - 180.0)
-                if adiff > 28.0:
+                if adiff > 12.0:
                     continue
                 # Prevent tiny non-door skip edges that jump over an intermediate door-side cell
                 key = (a.id, h)
@@ -398,6 +409,7 @@ class E1M1World:
             ('e2', 10, 2, 1, 'zigzag'),    # Zombieman north end of Zigzag room
             ('e3', 16, 3, 2, 'dark'),      # Imp in Dark room
             ('e4', 63, 3, 2, 'exit'),      # Imp in Exit room (opts=12, UV/MP)
+            ('e5', 112, 2, 2, 'dark'),     # Shotgun Guy on Dark room raised platform
         ]
         self.enemies: list[EnemyDef] = []
         for eid, tidx, mhp, dmg, area in e_specs:
@@ -517,6 +529,7 @@ class E1M1World:
             f'e2_{self.enemies[1].max_hp}_idle',
             f'e3_{self.enemies[2].max_hp}_idle',
             f'e4_{self.enemies[3].max_hp}_idle',
+            f'e5_{self.enemies[4].max_hp}_idle',
             f'hp_{START_HP}',
         )
 
@@ -547,6 +560,7 @@ class E1M1World:
             self.enemy_states['e2'],
             self.enemy_states['e3'],
             self.enemy_states['e4'],
+            self.enemy_states['e5'],
             self.hp_states,
         ]
 
@@ -675,14 +689,14 @@ class E1M1World:
 
     def step_hp(
         self, hp_prev: str, cell_t: str, pk_t: str,
-        e1_t: str, e2_t: str, e3_t: str, e4_t: str,
+        e1_t: str, e2_t: str, e3_t: str, e4_t: str, e5_t: str,
     ) -> str:
         if hp_prev == 'hp_0' or cell_t == 'c_win':
             return hp_prev
         val = int(hp_prev[3:])
         healed = min(MAX_HP, val + self.pickup_heal_by_state[pk_t])
         dmg = 0
-        e_vals = {'e1': e1_t, 'e2': e2_t, 'e3': e3_t, 'e4': e4_t}
+        e_vals = {'e1': e1_t, 'e2': e2_t, 'e3': e3_t, 'e4': e4_t, 'e5': e5_t}
         for e in self.enemies:
             if e_vals[e.id] in self.enemy_atk_states[e.id]:
                 dmg += e.damage
@@ -692,7 +706,7 @@ class E1M1World:
     def step(self, state: tuple[str, ...], cmd: str) -> tuple[str, ...]:
         if cmd not in COMMANDS:
             raise ValueError(f'invalid command: {cmd!r}')
-        cell, h, d1, d2, d3, pk, w, e1, e2, e3, e4, hp = state
+        cell, h, d1, d2, d3, pk, w, e1, e2, e3, e4, e5, hp = state
         cell_t = self.step_cell(cell, h, d1, d2, d3, hp, cmd)
         h_t = self.step_heading(h, cell, hp, cmd)
         d1_t = self.step_door('d1', d1, hp, cell_t, h_t, cmd)
@@ -704,8 +718,9 @@ class E1M1World:
         e2_t = self.step_enemy('e2', e2, cell_t, h_t, d1_t, d2_t, d3_t, w_t)
         e3_t = self.step_enemy('e3', e3, cell_t, h_t, d1_t, d2_t, d3_t, w_t)
         e4_t = self.step_enemy('e4', e4, cell_t, h_t, d1_t, d2_t, d3_t, w_t)
-        hp_t = self.step_hp(hp, cell_t, pk_t, e1_t, e2_t, e3_t, e4_t)
-        return (cell_t, h_t, d1_t, d2_t, d3_t, pk_t, w_t, e1_t, e2_t, e3_t, e4_t, hp_t)
+        e5_t = self.step_enemy('e5', e5, cell_t, h_t, d1_t, d2_t, d3_t, w_t)
+        hp_t = self.step_hp(hp, cell_t, pk_t, e1_t, e2_t, e3_t, e4_t, e5_t)
+        return (cell_t, h_t, d1_t, d2_t, d3_t, pk_t, w_t, e1_t, e2_t, e3_t, e4_t, e5_t, hp_t)
 
     def run(self, commands: str, initial: tuple[str, ...] | None = None) -> tuple[str, ...]:
         st = self.initial_state if initial is None else initial

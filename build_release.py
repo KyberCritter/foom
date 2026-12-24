@@ -33,7 +33,7 @@ FONT_STYLE_NAME = "FOOME1M1"
 FONT_SIZE_PT = 512
 INITIAL_TEXT = "^"
 WALKTHROUGH = (
-    "^ewewqqwwwwwwweweu.f..fwwwwewqwwwwwef..fwwwewwwwwwwu.f..f..fwwweewqqqwewu.f..f..fwweeu"
+    "^ewewqqwwwwwwweweu.f..fwwwwewqwwwweewqqwef..fwwewwwwwwwwufafwfwfwfwwwufwfwfeeu"
 )
 
 
@@ -172,17 +172,18 @@ Every document begins with `^` (the seed character). Type lowercase commands:
 
 Full E1M1 walkthrough
 ---------------------
-Typing or pasting this 85-tick command string clears all 3 progression doors,
-collects all 3 pickups, kills all 4 enemies, and presses the E1M1 exit switch:
+Typing or pasting this 77-tick command string opens all 3 progression doors,
+collects the Health Bonus and Shells, kills all 5 enemies, and presses the
+E1M1 exit switch:
 
   {WALKTHROUGH}
 
 Scope & limitations
 -------------------
-This font uses a discrete, WAD-verified 81-cell E1M1 navigation graph with 8
-headings, 3 progression doors, 3 pickups, 4 enemies, pistol ammo/cooldown, HP/
-death, and the E1M1 exit switch, rendered via a 32-column COLRv0 + monochrome
-raycaster and zero-advance overlays. It is not a port of continuous 16.16
+This font uses a discrete, WAD-verified 89-cell E1M1 navigation graph with 8
+headings, 3 progression doors, 3 pickups, 5 enemies (2 Zombiemen, 2 Imps, 1
+Shotgun Guy), pistol ammo/cooldown, HP/death, and the E1M1 exit switch, rendered
+via a 32-column COLRv0 + monochrome raycaster and zero-advance overlays. It is not a port of continuous 16.16
 fixed-point DOOM physics or full-resolution wall texturing. See `RESEARCH.md`
 in the repository for the exact architecture and separate research probes.
 

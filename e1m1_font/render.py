@@ -7,19 +7,21 @@
 Produces:
   1. Deduplicated 32-column sector-aware raycast base viewport glyphs
      (advanceWidth = 32, x in [0, 32], viewport y in [128, 640],
-     HUD background bar y in [0, 128]) for all 81 E1M1 cells x 8 headings
-     (648 poses), with progression doors cast OPEN in base geometry.
+     HUD background bar y in [0, 128]) for all 89 E1M1 cells x 8 headings
+     (712 poses), with progression doors cast OPEN in base geometry.
   2. Zero-advance overlay glyphs (advanceWidth = 0, x in [-1024, 0]) drawn
      directly on top of the viewport in painter's order:
        - Doors (closed / raising-or-lowering half-open) projected per pose
+       - Exit switch (SW1STRTN panel on linedef 330) projected per pose
        - Pickups (Health Bonus, Shells, Medikit) at left/center/right x near/mid/far
-       - Enemies (Zombieman, Imp) in alive/wind/pain/atk/dead, projected per pose
-         and horizontally clipped to unoccluded raycast column runs at their depth
+       - Enemies (Zombieman, Imp, Shotgun Guy) in alive/wind/pain/atk/dead,
+         projected per pose and horizontally clipped to unoccluded raycast
+         column runs at their depth
        - HUD numeric ammo readout (0..15) in the lower-left of y in [0, 128]
        - HUD numeric health readout, arms/face/armor panel (y in [0, 128])
          + foreground DOOM pistol (ready / fire with muzzle flash / cool)
          + red DEAD banner (hp_0) and green/gold DOOM-style results screen
-         (c_win: 20 stat overlays with Kills %, Items %, Secrets, Par)
+         (c_win: 24 stat overlays with Kills %, Items %, Secrets, Par)
   3. Classic DOOM-inspired 28-color CPAL palette (26 solid + 2 translucent
      status-tint overlays) and clean monochrome fallback outlines in glyf.
 """
@@ -474,7 +476,11 @@ def _bin_dist(depth: float) -> str:
 
 
 def _enemy_sprite_kind(eid: str) -> str:
-    return 'zombie' if eid in ('e1', 'e2') else 'imp'
+    if eid in ('e1', 'e2'):
+        return 'zombie'
+    if eid == 'e5':
+        return 'shotgun'
+    return 'imp'
 
 
 # ---------------------------------------------------------------------------
@@ -641,6 +647,93 @@ _IMP_DEAD = (
     ' WW CCCC WW ',
 )
 
+# Shotgun Guy (SPOS*): brown shirt/jacket, peach skin, red eyes, dark steel
+# trousers, light steel shotgun with brown stock, orange muzzle flash.
+_SHOTGUN_ALIVE = (
+    '  BBBBBB  ',
+    ' BTTTTTTB ',
+    ' ETTRRTTE ',
+    '  TTTTTT  ',
+    ' KGGGGGGK ',
+    'KGGSGGKBBK',
+    'KGGSKKLLBK',
+    ' KGGGGGGK ',
+    '  GG  GG  ',
+    '  GG  GG  ',
+    '  KK  KK  ',
+)
+
+_SHOTGUN_WIND = (
+    '  BBBBBB  ',
+    ' BTTTTTTB ',
+    ' ETTRRTTE ',
+    '  TTTTTT  ',
+    ' KGGKKLLBK',
+    'KGGSGGGBBK',
+    'KGGSGGGGGK',
+    ' KGGGGGGK ',
+    '  GG  GG  ',
+    '  GG  GG  ',
+    '  KK  KK  ',
+)
+
+_SHOTGUN_PAIN = (
+    '   O  BBBB',
+    '  O  BTTTE',
+    '   O TTRRT',
+    ' GGGSGGGG ',
+    'SGGSGGKBBG',
+    'SGGSKKLLBK',
+    ' GGGSGGGG ',
+    '  GG  GG  ',
+    '  GG  GG  ',
+    '  KK  KK  ',
+)
+
+_SHOTGUN_ATK = (
+    '  BBBBBB  ',
+    ' BTTTTTTB ',
+    ' ETTRRTTE ',
+    '  TTTTTT  ',
+    'OYKGKKLLBK',
+    'OOYGSGGBBK',
+    ' OYKGGGGGK',
+    ' KGGGGGGK ',
+    '  GG  GG  ',
+    '  GG  GG  ',
+    '  KK  KK  ',
+)
+
+_SHOTGUN_DEAD = (
+    '          ',
+    ' KK GGGGBB',
+    ' KK GLLLBB',
+    '  GG GGGG ',
+    ' GGGGGGGG ',
+    '  KKKKKK  ',
+)
+
+# Exit switch panel (SW1STRTN-inspired): steel frame, red top button, green
+# lower panel, white/gray lever on the right.
+_SWITCH_PANEL = (
+    'KKKKKKKKKKKKKKKK',
+    'KLLLLLLLLLLLLLLK',
+    'KLKKKKKKKSKKKKDK',
+    'KLKRRRRRKSKWWKDK',
+    'KLKRRRRRKSKWWKDK',
+    'KLKRRRRRKSKLLKDK',
+    'KLKrrrrrKSKDDKDK',
+    'KLKKKKKKKSKDDKDK',
+    'KLKKKKKKKSKDDKDK',
+    'KLKGGGGGKSKDDKDK',
+    'KLKGGGGGKSKDDKDK',
+    'KLKGGGGGKSKDDKDK',
+    'KLKGGGGGKSKDDKDK',
+    'KLKKKKKKKSKDDKDK',
+    'KDDDDDDDDDDDDDDK',
+    'KKKKKKKKKKKKKKKK',
+)
+
 _PISTOL_READY = (
     '       KK       ',
     '      KSSK      ',
@@ -733,6 +826,36 @@ _IMP_CMAP = {
     'R': C_RED,
     'V': C_BLOOD_BRIGHT,
     'C': C_CRIMSON,
+}
+
+# Shotgun Guy (SPOS*): brown jacket, peach skin, dark steel trousers, steel
+# shotgun, brass-brown stock, red eyes, orange/yellow muzzle flash.
+_SHOTGUN_CMAP = {
+    'K': C_BLACK,
+    'B': C_BROWN,
+    'T': C_SKIN_MID,
+    'E': C_SKIN_LIGHT,
+    'G': C_STEEL_DARK,
+    'S': C_STEEL_LIGHT,
+    'L': C_GRAY_LIGHT,
+    'R': C_RED,
+    'V': C_BLOOD_BRIGHT,
+    'C': C_CRIMSON,
+    'O': C_ORANGE,
+    'Y': C_YELLOW,
+    'W': C_WHITE,
+    'H': C_KHAKI,
+}
+
+_SWITCH_CMAP = {
+    'K': C_BLACK,
+    'L': C_GRAY_LIGHT,
+    'S': C_STEEL_LIGHT,
+    'D': C_STEEL_DARK,
+    'R': C_RED,
+    'r': C_CRIMSON,
+    'G': C_GREEN,
+    'W': C_WHITE,
 }
 
 
@@ -1000,6 +1123,7 @@ class RenderAssets:
         self._layer_cache: dict[tuple[Rect, ...], str] = {}
         self._col_cache: dict[tuple, str] = {}
         self._door_cache: dict[tuple, str] = {}
+        self._switch_cache: dict[tuple[int, int, int, int], str] = {}
         self._blank_name = 'blank'
 
         # Shared static HUD / sky / floor layer glyphs
@@ -1020,7 +1144,7 @@ class RenderAssets:
         )
         self._col_hud_bright = self._get_layer([(0, HUD_Y1 - 5, COL_W, HUD_Y1)], 'ly_col_hudbright')
 
-        # Build all 504 pose column mappings (+ pose_win)
+        # Build all 712 pose column mappings (+ pose_win)
         self.pose_columns: dict[str, list[str]] = {}
         self.pose_hit_dists: dict[tuple[str, int], list[float]] = {}
         self._build_viewports()
@@ -1045,6 +1169,10 @@ class RenderAssets:
         self.pose_door_spans: dict[str, dict[str, tuple[int, int, int, int]]] = {}
         self.door_overlay_glyphs: dict[tuple[tuple[int, int, int, int], str], str] = {}
         self._build_door_projections()
+
+        self.switch_overlays: dict[tuple[int, int, int, int], str] = {}
+        self.pose_switch_overlays: dict[str, str] = {}
+        self._build_switch_projections()
 
         self.pose_pickup_vis: dict[str, list[tuple[int, str, str | None]]] = {}
         self._build_pickup_visibility()
@@ -1290,6 +1418,137 @@ class RenderAssets:
                 if spans_for_pose:
                     self.pose_door_spans[pose_name] = spans_for_pose
 
+    # --- Exit switch overlay (SW1STRTN panel on linedef 330) ---
+
+    def _get_switch_overlay(self, box: tuple[int, int, int, int], order: list[int]) -> str:
+        if box in self.switch_overlays:
+            return self.switch_overlays[box]
+        x0, y0, x1, y1 = box
+        rows = _SWITCH_PANEL
+        gh = len(rows)
+        gw = max(len(r) for r in rows)
+        bw, bh = x1 - x0, y1 - y0
+        cr: dict[int, list[Rect]] = {}
+        for ri, row in enumerate(rows):
+            ry1 = y1 - (ri * bh) // gh
+            ry0 = y1 - ((ri + 1) * bh) // gh
+            ci = 0
+            while ci < len(row):
+                ch = row[ci]
+                if ch not in _SWITCH_CMAP:
+                    ci += 1
+                    continue
+                start = ci
+                while ci < len(row) and row[ci] == ch:
+                    ci += 1
+                rx0 = x0 + (start * bw) // gw
+                rx1 = x0 + (ci * bw) // gw
+                if rx1 > rx0 and ry1 > ry0:
+                    cr.setdefault(_SWITCH_CMAP[ch], []).append((rx0, ry0, rx1, ry1))
+        if not cr:
+            self.switch_overlays[box] = self._blank_name
+            return self._blank_name
+        name = f'ov_switch_{len(self.switch_overlays)}'
+        self._register_overlay(name, cr, order)
+        self.switch_overlays[box] = name
+        return name
+
+    def _build_switch_projections(self) -> None:
+        wad = self.world.wad
+        ld = wad.exit_switch()
+        ax, ay, bx, by = wad.linedef_coords(ld)
+        front_sec, _ = wad.linedef_sectors(ld)
+        sec = wad.sectors[front_sec]
+        # SW1STRTN is a 64x128 wall texture top-aligned at the ceiling; its
+        # gray switch panel occupies texture columns 16..48 and rows 72..105.
+        u0, u1 = 16.0 / 64.0, 48.0 / 64.0
+        tex_row_top, tex_row_bottom = 72.0, 105.0
+        corners = [
+            (
+                ax + (bx - ax) * u,
+                ay + (by - ay) * u,
+                sec.ceiling_height - row,
+            )
+            for u in (u0, u1)
+            for row in (tex_row_top, tex_row_bottom)
+        ]
+        order = [
+            C_BLACK, C_STEEL_DARK, C_STEEL_LIGHT, C_GRAY_LIGHT,
+            C_CRIMSON, C_RED, C_GREEN, C_WHITE,
+        ]
+        for c in self.world.cells:
+            eye = wad.sectors[c.sector].floor_height + 41.0
+            for h in range(world_mod.NUM_HEADINGS):
+                pose_name = f'pose_{c.id}_h{h}'
+                dists = self.pose_hit_dists[(c.id, h)]
+                xs: list[float] = []
+                ys: list[float] = []
+                valid = True
+                for wx, wy, wz in corners:
+                    depth, lat = _world_to_camera(c.x, c.y, h, wx, wy)
+                    if depth <= 16.0:
+                        valid = False
+                        break
+                    xs.append(_project_point_x(depth, lat))
+                    ys.append(HORIZON + (wz - eye) * PROJ_SCALE / depth)
+                if not valid:
+                    continue
+                # Raycast columns whose center ray actually hits linedef 330.
+                th = math.radians(h * 45.0)
+                cos_t, sin_t = math.cos(th), math.sin(th)
+                sx, sy = bx - ax, by - ay
+                hit_cols: list[int] = []
+                for ci in range(NUM_COLS):
+                    k = 1.0 - 2.0 * (ci + 0.5) / NUM_COLS
+                    dx = cos_t - k * sin_t
+                    dy = sin_t + k * cos_t
+                    den = dx * sy - dy * sx
+                    if abs(den) < 1e-10:
+                        continue
+                    qx, qy = ax - c.x, ay - c.y
+                    t = (qx * sy - qy * sx) / den
+                    u = (qx * dy - qy * dx) / den
+                    if t > 0.0 and 0.0 <= u <= 1.0 and dists[ci] >= t - 2.0:
+                        hit_cols.append(ci)
+                if not hit_cols:
+                    continue
+                # Keep the contiguous visible column run nearest the panel center.
+                panel_cx = (min(xs) + max(xs)) * 0.5
+                runs: list[tuple[int, int]] = []
+                run_lo = run_hi = hit_cols[0]
+                for ci in hit_cols[1:]:
+                    if ci == run_hi + 1:
+                        run_hi = ci
+                    else:
+                        runs.append((run_lo, run_hi))
+                        run_lo = run_hi = ci
+                runs.append((run_lo, run_hi))
+
+                def _run_dist(r: tuple[int, int]) -> float:
+                    lo_px, hi_px = r[0] * COL_W, (r[1] + 1) * COL_W
+                    if panel_cx < lo_px:
+                        return lo_px - panel_cx
+                    if panel_cx >= hi_px:
+                        return panel_cx - hi_px
+                    return 0.0
+
+                run_lo, run_hi = min(runs, key=lambda r: (_run_dist(r), r[0]))
+                x0 = max(min(xs), float(run_lo * COL_W))
+                x1 = min(max(xs), float((run_hi + 1) * COL_W))
+                y0 = max(min(ys), float(VIEW_Y0))
+                y1 = min(max(ys), float(VIEW_Y1))
+                box = (int(round(x0)), int(round(y0)), int(round(x1)), int(round(y1)))
+                if box[2] - box[0] < 8 or box[3] - box[1] < 8:
+                    continue
+                gname = self._get_switch_overlay(box, order)
+                if gname != self._blank_name:
+                    self.pose_switch_overlays[pose_name] = gname
+        # Victory pose reuses the exit-cell west view; the results screen is
+        # painted later in the Pk slot and covers the panel on c_win.
+        win_pose_key = f'pose_{self.world.exit_cell}_h{self.world.exit_facing}'
+        if win_pose_key in self.pose_switch_overlays:
+            self.pose_switch_overlays['pose_win'] = self.pose_switch_overlays[win_pose_key]
+
     # --- Pickup overlays ---
 
     def _build_pickups(self) -> None:
@@ -1386,6 +1645,21 @@ class RenderAssets:
                 [
                     C_BLACK, C_CRIMSON, C_BLOOD_BRIGHT, C_IMP_HIDE, C_BROWN,
                     C_SKIN_DARK, C_RED, C_GRAY_LIGHT, C_WHITE,
+                ],
+            ),
+            'shotgun': (
+                {
+                    'alive': _SHOTGUN_ALIVE,
+                    'wind': _SHOTGUN_WIND,
+                    'pain': _SHOTGUN_PAIN,
+                    'atk': _SHOTGUN_ATK,
+                    'dead': _SHOTGUN_DEAD,
+                },
+                _SHOTGUN_CMAP,
+                [
+                    C_BLACK, C_CRIMSON, C_BLOOD_BRIGHT, C_BROWN, C_KHAKI,
+                    C_SKIN_MID, C_SKIN_LIGHT, C_STEEL_DARK, C_STEEL_LIGHT,
+                    C_GRAY_LIGHT, C_RED, C_ORANGE, C_YELLOW, C_WHITE,
                 ],
             ),
         }
@@ -1701,10 +1975,10 @@ class RenderAssets:
             )
             self.hp_overlays[ov_name] = ov_name
 
-    # --- DOOM-style intermission / results screen (20 stat combos) ---
+    # --- DOOM-style intermission / results screen (24 stat combos) ---
 
     def _build_win_results(self) -> None:
-        """Build ov_win_stats_i{items}_k{kills} for items in 0..3, kills in 0..4.
+        """Build ov_win_stats_i{items}_k{kills} for items in 0..3, kills in 0..5.
 
         Viewport bounds are x in [0, 1024], y in [128, 640]; the bottom HUD band
         y in [0, 128] stays completely clear so STBAR + Doomguy's grin remain visible.
@@ -1788,8 +2062,8 @@ class RenderAssets:
                 pixel=6,
                 gap=1,
             )
-            for kills_count in range(5):
-                kills_pct = kills_count * 100 // 4
+            for kills_count in range(6):
+                kills_pct = kills_count * 100 // 5
                 kills_str = f'{kills_pct}%'
                 kills_rects = _text_rects(
                     kills_str,

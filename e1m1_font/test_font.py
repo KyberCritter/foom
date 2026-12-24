@@ -5,9 +5,9 @@
 Verifies:
   1. Deterministic byte-identical font build (SHA-256 match).
   2. HarfBuzz vs Apple CoreText 100% identical glyph IDs AND advance positions
-     across all key milestones of the 89-tick E1M1 playthrough + player death.
+     across all key milestones of the 77-tick E1M1 playthrough + player death.
   3. Total shaped line advance equals exactly 1024 font units on every prefix
-     (0..89) of the full playthrough.
+     (0..77) of the full playthrough.
   4. Offscreen CoreText COLRv0 bitmap rendering assertions (non-blank colors,
      distinct pixel changes for movement, closed vs open door, door raising,
      pistol ready vs muzzle flash, alive vs dead enemy, uncollected vs collected
@@ -15,7 +15,7 @@ Verifies:
   5. Monochrome fallback outlines present in `glyf` (no solid black boxes for
      status screen tints).
   6. Font size, glyph count, build time, and HarfBuzz/CoreText shaping latency
-     benchmarks at 89, 500, 1000, and 2000 ticks.
+     benchmarks at 77, 500, 1000, and 2000 ticks.
 """
 
 from __future__ import annotations
@@ -284,7 +284,7 @@ def _find_death_cmds(w: world_mod.E1M1World) -> str:
     nav_d1, h_d1 = test_sim._nav_cmds(w, w.spawn_cell, world_mod.START_HEADING, 'c20', allow_doors=False)
     turn_d1 = test_sim._shortest_turn(h_d1, w.door_cells['d1']['c20'])
     seq = nav_d1 + turn_d1 + 'u.w' + ('.' * 55)
-    assert w.run(seq)[11] == 'hp_0', f'Expected death state hp_0, got {w.run(seq)}'
+    assert w.run(seq)[12] == 'hp_0', f'Expected death state hp_0, got {w.run(seq)}'
     return seq
 
 
@@ -296,7 +296,7 @@ def main() -> None:
     w = world_mod.E1M1World()
     full_cmds, events = test_sim.find_full_playthrough(w)
     death_cmds = _find_death_cmds(w)
-    assert len(full_cmds) == 85, f'Expected 85-tick playthrough, got {len(full_cmds)}'
+    assert len(full_cmds) == 77, f'Expected 77-tick playthrough, got {len(full_cmds)}'
 
     # Regression check (Bug 1): every pose (cell x 8 headings) has 32/32 non-empty columns
     # and no waypoint is within 4 units of any linedef.
@@ -404,10 +404,10 @@ def main() -> None:
                 f'Full-viewport tint leaked into ov_hp_{v}_win fallback!'
             )
             assert win_g.xMax < 0, f'ov_hp_{v}_win fallback spans full viewport width'
-        # Results screen overlays: all 20 ov_win_stats_i{I}_k{K} glyphs exist with
+        # Results screen overlays: all 24 ov_win_stats_i{I}_k{K} glyphs exist with
         # non-empty fallback contours (no tint rect) and distinct COLRv0 layer geometry.
         colr_layers = tt['COLR'].ColorLayers
-        win_stat_names = [f'ov_win_stats_i{i}_k{k}' for i in range(4) for k in range(5)]
+        win_stat_names = [f'ov_win_stats_i{i}_k{k}' for i in range(4) for k in range(6)]
         win_stat_geom: dict[tuple, str] = {}
         for name in win_stat_names:
             assert name in glyph_order, f'Missing results overlay glyph {name}'
@@ -426,7 +426,7 @@ def main() -> None:
                 f'{name} has identical COLRv0 geometry to {win_stat_geom.get(geom)}'
             )
             win_stat_geom[geom] = name
-        assert len(win_stat_geom) == 20, f'Expected 20 distinct results overlays, got {len(win_stat_geom)}'
+        assert len(win_stat_geom) == 24, f'Expected 24 distinct results overlays, got {len(win_stat_geom)}'
 
         # Audit ResolveWinStats subtables: every (items, kills) combination maps to
         # the matching ov_win_stats_i{I}_k{K} glyph.
@@ -446,9 +446,9 @@ def main() -> None:
                 int(g.split('_')[-1], 2).bit_count() == items_count for g in inp_glyphs
             ), f'Mixed item counts in ResolveWinStats input: {inp_glyphs}'
             la_covs = inner.LookAheadCoverage
-            assert len(la_covs) == 5, f'Expected 5 lookahead slots, got {len(la_covs)}'
+            assert len(la_covs) == 6, f'Expected 6 lookahead slots, got {len(la_covs)}'
             kills_count = 0
-            for i in range(4):
+            for i in range(5):
                 eid = f'e{i + 1}'
                 la_glyphs = set(la_covs[1 + i].glyphs)
                 if la_glyphs == {f'{eid}_dead'}:
@@ -476,12 +476,12 @@ def main() -> None:
                 )
             else:
                 win_stat_map[key] = target
-        assert len(win_stat_map) == 20, f'Expected 20 ResolveWinStats combos, got {len(win_stat_map)}'
-        assert len(resolve_win_lk.SubTable) == 64, (
-            f'Expected 4*16=64 ResolveWinStats subtables, got {len(resolve_win_lk.SubTable)}'
+        assert len(win_stat_map) == 24, f'Expected 24 ResolveWinStats combos, got {len(win_stat_map)}'
+        assert len(resolve_win_lk.SubTable) == 128, (
+            f'Expected 4*32=128 ResolveWinStats subtables, got {len(resolve_win_lk.SubTable)}'
         )
         for items_count in range(4):
-            for kills_count in range(5):
+            for kills_count in range(6):
                 key = (items_count, kills_count)
                 expected = f'ov_win_stats_i{items_count}_k{kills_count}'
                 assert win_stat_map.get(key) == expected, (
@@ -503,12 +503,12 @@ def main() -> None:
         covered_poses = set()
         for st_sub in resolve_hp_lk.SubTable:
             inner = getattr(st_sub, 'ExtSubTable', st_sub)
-            if len(inner.BacktrackCoverage) == 10:
+            if len(inner.BacktrackCoverage) == 11:
                 covered_poses.update(inner.BacktrackCoverage[-1].glyphs)
         missing_poses = all_pose_names - covered_poses
         assert not missing_poses, f'ResolveHP missing poses: {sorted(missing_poses)[:10]}'
         print(
-            f'  PASS: COLRv0 + CPAL + GSUB(liga) + monochrome fallback + 20 distinct results overlays '
+            f'  PASS: COLRv0 + CPAL + GSUB(liga) + monochrome fallback + 24 distinct results overlays '
             f'+ ResolveWinStats mapping + ResolveHP 100% pose coverage verified ({len(col_glyphs)} unique columns).'
         )
 
@@ -521,7 +521,7 @@ def main() -> None:
         # Build HarfBuzz font
         hb_font = hb.Font(hb.Face(hb.Blob(ttf_a.read_bytes())))
 
-        # 2. Define key milestones across the full 85-tick playthrough + death
+        # 2. Define key milestones across the full 77-tick playthrough + death
         milestones: list[tuple[str, str]] = [
             ('spawn', ''),
             ('w1', 'w'),
@@ -535,14 +535,36 @@ def main() -> None:
             ('t19_fire_flash', full_cmds[:19]),  # pistol fire + muzzle flash + E1 pain
             ('t20_cool', full_cmds[:20]),        # pistol cool
             ('t22_e1_dead', full_cmds[:22]),     # E1 killed (dead corpse)
-            ('t39_zigzag', full_cmds[:39]),      # Zigzag room, E2 killed
-            ('t49_pre_pk1', full_cmds[:49]),     # facing Shells pk1 uncollected
-            ('t50_got_pk1', full_cmds[:50]),     # collected Shells pk1 + ammo refill
+            ('t44_e2_dead', full_cmds[:44]),     # E2 killed in Zigzag room
+            ('t54_pre_pk1', full_cmds[:54]),     # approaching Shells pk1 uncollected
+            ('t55_got_pk1', full_cmds[:55]),     # collected Shells pk1 + ammo refill
+            ('t57_shotgun_hit', full_cmds[:57]), # Door 2 open, Shotgun Guy e5 hit
+            ('t59_e5_dead', full_cmds[:59]),     # Shotgun Guy dead
             ('t60_dark', full_cmds[:60]),        # Dark room
-            ('t81_exit_room', full_cmds[:81]),   # Exit room
-            ('t85_win', full_cmds),              # Victory (c_win)
+            ('t74_e4_dead', full_cmds[:74]),     # Exit room, E4 killed
+            ('t76_exit_switch', full_cmds[:76]), # facing exit switch (hline 330)
+            ('t77_win', full_cmds),              # Victory results screen (c_win)
             ('death_hp0', death_cmds),           # Player death (hp_0)
         ]
+
+        # Exit switch overlay must be projected for the exit-cell west view and
+        # the victory pose (which reuses that viewport before results overlay).
+        sw_c61 = assets.pose_switch_overlays.get('pose_c61_h4')
+        sw_win = assets.pose_switch_overlays.get('pose_win')
+        assert sw_c61 and sw_c61 != 'blank', 'Missing exit switch overlay on pose_c61_h4'
+        assert sw_win == sw_c61, f'pose_win switch overlay {sw_win!r} != pose_c61_h4 {sw_c61!r}'
+        sw_colors = {cid for _layer, cid in assets.colr[sw_c61]}
+        assert render_mod.C_RED in sw_colors and render_mod.C_GREEN in sw_colors, (
+            f'Exit switch overlay missing red switch / green panel colors: {sw_colors}'
+        )
+        sw_boxes = [box for box, name in assets.switch_overlays.items() if name == sw_c61]
+        assert sw_boxes, 'Exit switch overlay registration missing from switch_overlays'
+        # Shotgun Guy (e5) overlay art must be registered and used in projected views.
+        assert any(k[0] == 'shotgun' for k in assets.enemy_overlays), 'Missing Shotgun Guy overlays'
+        print(
+            f'  PASS: Exit switch overlay {sw_c61} registered for pose_c61_h4/pose_win '
+            f'(box={sw_boxes}) and Shotgun Guy overlays present.'
+        )
 
         # HarfBuzz vs CoreText 100% identical glyph IDs AND advance positions!
         print(f'\n=== HarfBuzz vs CoreText Exact Agreement ({len(milestones)} milestones) ===')
@@ -554,8 +576,8 @@ def main() -> None:
             ct_advs = ct_r['advances']
             assert hb_ids == ct_ids, (
                 f'Glyph ID mismatch on {label}:\n'
-                f'  HB tail: {[glyph_order[i] for i in hb_ids[-12:]]}\n'
-                f'  CT tail: {[glyph_order[i] for i in ct_ids[-12:]]}'
+                f'  HB tail: {[glyph_order[i] for i in hb_ids[-13:]]}\n'
+                f'  CT tail: {[glyph_order[i] for i in ct_ids[-13:]]}'
             )
             assert len(hb_advs) == len(ct_advs) and all(abs(a - b) < 1e-6 for a, b in zip(hb_advs, ct_advs)), (
                 f'Advance mismatch on {label}: HB={sum(hb_advs)} CT={sum(ct_advs)}'
@@ -563,31 +585,31 @@ def main() -> None:
             assert abs(sum(hb_advs) - render_mod.VIEW_W) < 1e-6, (
                 f'Expected total advance {render_mod.VIEW_W}, got {sum(hb_advs)} on {label}'
             )
-            # Check output length = 12*t + 32 cols + 10 overlays = 12*t + 42
-            exp_len = 12 * len(cmds) + 42
+            # Check output length = 13*t + 32 cols + 11 overlays = 13*t + 43
+            exp_len = 13 * len(cmds) + 43
             assert len(hb_ids) == exp_len, f'{label}: expected {exp_len} glyphs, got {len(hb_ids)}'
-            tail = [glyph_order[i] for i in hb_ids[-10:]]
-            if label == 't85_win':
-                ct_tail = [glyph_order[i] for i in ct_ids[-10:]]
-                assert tail[3] == 'ov_win_stats_i3_k4', (
-                    f'HarfBuzz t85_win Pk slot = {tail[3]!r}, expected ov_win_stats_i3_k4'
+            tail = [glyph_order[i] for i in hb_ids[-11:]]
+            if label == 't77_win':
+                ct_tail = [glyph_order[i] for i in ct_ids[-11:]]
+                assert tail[3] == 'ov_win_stats_i2_k5', (
+                    f'HarfBuzz t77_win Pk slot = {tail[3]!r}, expected ov_win_stats_i2_k5'
                 )
-                assert ct_tail[3] == 'ov_win_stats_i3_k4', (
-                    f'CoreText t85_win Pk slot = {ct_tail[3]!r}, expected ov_win_stats_i3_k4'
+                assert ct_tail[3] == 'ov_win_stats_i2_k5', (
+                    f'CoreText t77_win Pk slot = {ct_tail[3]!r}, expected ov_win_stats_i2_k5'
                 )
-                print('  PASS: t85_win emits ov_win_stats_i3_k4 in both HarfBuzz and CoreText (Pk slot).')
+                print('  PASS: t77_win emits ov_win_stats_i2_k5 in both HarfBuzz and CoreText (Pk slot).')
             print(f'  {label:16s} (t={len(cmds):2d}): len={len(hb_ids):4d} adv={sum(hb_advs):6.1f}  ov={tail}')
         print(f'  PASS: 100% identical glyph IDs & advances across all {len(milestones)} milestones!')
 
-        # Verify ALL 90 prefixes (0..89) of the full playthrough in HarfBuzz
+        # Verify ALL 78 prefixes (0..77) of the full playthrough in HarfBuzz
         for k in range(len(full_cmds) + 1):
             hb_ids, hb_advs, _ = _shape_hb(hb_font, '^' + full_cmds[:k])
-            assert len(hb_ids) == 12 * k + 42
+            assert len(hb_ids) == 13 * k + 43
             assert abs(sum(hb_advs) - render_mod.VIEW_W) < 1e-6
             # Every column slot should be a col_* glyph
-            col_slice = [glyph_order[i] for i in hb_ids[12 * k:12 * k + 32]]
+            col_slice = [glyph_order[i] for i in hb_ids[13 * k:13 * k + 32]]
             assert all(g.startswith('col_') for g in col_slice), f'Non-column at t={k}: {col_slice[:4]}'
-        print(f'  PASS: All {len(full_cmds) + 1} playthrough prefixes shape cleanly to 32 columns + 10 overlays (adv=1024).')
+        print(f'  PASS: All {len(full_cmds) + 1} playthrough prefixes shape cleanly to 32 columns + 11 overlays (adv=1024).')
 
         # 3. Offscreen CoreText COLRv0 bitmap rendering assertions
         print('\n=== CoreText Offscreen COLRv0 Bitmap Checks ===')
@@ -639,18 +661,20 @@ def main() -> None:
         check_diff('t19_fire_flash', 't20_cool', 'Pistol fire -> cool recoil recovery', region=(300, 128, 724, 420))
         check_diff('t18_d1_open', 't22_e1_dead', 'E1 alive -> dead corpse', region=(0, 128, 1024, 640))
         check_diff('t03_pre_pk0', 't04_got_pk0', 'Health Bonus pk0 uncollected -> collected', region=(0, 128, 1024, 640))
-        check_diff('t49_pre_pk1', 't50_got_pk1', 'Shells pk1 uncollected -> collected + HUD ammo', region=(0, 0, 1024, 640))
-        check_diff('t81_exit_room', 't85_win', 'Exit room -> E1M1 CLEARED banner', region=(0, 128, 1024, 640))
+        check_diff('t54_pre_pk1', 't55_got_pk1', 'Shells pk1 uncollected -> collected + HUD ammo', region=(0, 0, 1024, 640))
+        check_diff('t76_exit_switch', 't77_win', 'Exit switch room -> E1M1 CLEARED results screen', region=(0, 128, 1024, 640))
         check_diff('t18_d1_open', 'death_hp0', 'Alive -> DEAD banner', region=(0, 128, 1024, 640))
+        check_diff('t74_e4_dead', 't76_exit_switch', 'Turn to face exit switch panel', region=(400, 180, 620, 400), min_px=500)
+        check_diff('t57_shotgun_hit', 't59_e5_dead', 'Shotgun Guy alive/pain -> dead corpse', region=(0, 128, 1024, 640), min_px=20)
 
         # Verify Death banner is distinctly RED and Victory banner is distinctly GREEN
         dead_rgb = _avg_rgb(raw_by_label['death_hp0'], bm_w, bm_h, (200, 260, 824, 500))
-        win_rgb = _avg_rgb(raw_by_label['t85_win'], bm_w, bm_h, (100, 260, 924, 500))
+        win_rgb = _avg_rgb(raw_by_label['t77_win'], bm_w, bm_h, (100, 260, 924, 500))
         assert dead_rgb[0] > dead_rgb[1] * 1.5 and dead_rgb[0] > dead_rgb[2] * 1.5, f'DEAD banner not red: {dead_rgb}'
         assert win_rgb[1] > win_rgb[0] * 1.3 and win_rgb[1] > win_rgb[2] * 1.3, f'WIN banner not green: {win_rgb}'
         print(f'  PASS: Status banner tints verified (DEAD avg RGB={tuple(round(c,1) for c in dead_rgb)}, WIN avg RGB={tuple(round(c,1) for c in win_rgb)}).')
 
-        # 4. Performance benchmarks (89, 500, 1000, 2000 ticks)
+        # 4. Performance benchmarks (77, 500, 1000, 2000 ticks)
         print('\n=== Shaping Latency Benchmarks ===')
         bench_seqs = [
             (f'full_playthrough ({len(full_cmds)} ticks)', full_cmds),
@@ -659,7 +683,7 @@ def main() -> None:
             ('2000 ticks', (full_cmds + '.' * 2000)[:2000]),
         ]
         bench_texts = ['^' + s for _, s in bench_seqs]
-        ct_bench = _run_swift_json(ct_bin, 'shape', ttf_a, bench_texts, {'CT_REPEATS': '5', 'CT_ONLY_TAIL': '42'})
+        ct_bench = _run_swift_json(ct_bin, 'shape', ttf_a, bench_texts, {'CT_REPEATS': '5', 'CT_ONLY_TAIL': '43'})
         for (label, cmds), text, ct_r in zip(bench_seqs, bench_texts, ct_bench):
             hb_times = []
             last_ids = []
@@ -672,7 +696,7 @@ def main() -> None:
             hb_times.sort()
             hb_med = hb_times[len(hb_times) // 2]
             ct_med = ct_r['ms']
-            assert last_ids[-42:] == ct_r['ids'], f'Tail mismatch on {label}'
+            assert last_ids[-43:] == ct_r['ids'], f'Tail mismatch on {label}'
             assert abs(sum(last_advs) - render_mod.VIEW_W) < 1e-6
             assert abs(ct_r['totalAdvance'] - render_mod.VIEW_W) < 1e-6
             print(f'  {label:28s}: HB={hb_med:6.2f} ms  CT={ct_med:6.2f} ms  out_glyphs={ct_r["count"]}')

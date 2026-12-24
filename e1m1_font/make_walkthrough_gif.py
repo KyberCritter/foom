@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Scott Ratchford. MIT; see LICENSE.
-"""Render the full 85-tick FOOM E1M1 win run as an animated GIF.
+"""Render the full 77-tick FOOM E1M1 win run as an animated GIF.
 
 Each frame is the 640x400 viewport drawn directly from the playable COLRv0 font
 by macOS CoreText, with one strip underneath showing the command prefix typed
@@ -116,23 +116,19 @@ EVENT_DWELL_MS = {
     18: 420,
     19: 280,
     22: 620,
-    34: 460,
-    36: 280,
-    39: 620,
-    50: 560,
-    51: 280,
-    52: 420,
-    53: 280,
+    31: 460,
+    44: 620,
+    55: 620,
     56: 280,
+    57: 520,
     59: 620,
-    65: 600,
-    72: 280,
-    73: 420,
-    74: 280,
-    77: 280,
-    80: 620,
-    82: 500,
-    85: 3800,
+    60: 420,
+    65: 620,
+    69: 420,
+    70: 280,
+    74: 620,
+    76: 700,
+    77: 3800,
 }
 
 BASE_DELAY_MS = {
@@ -266,13 +262,13 @@ def main() -> None:
     w = world_mod.E1M1World()
     cmds, events = test_sim.find_full_playthrough(w)
     total = len(cmds)
-    assert total == 85, f'Expected the 85-tick reference run, got {total}'
+    assert total == 77, f'Expected the 77-tick reference run, got {total}'
     final = w.initial_state
     for ch in cmds:
         final = w.step(final, ch)
     assert final[0] == 'c_win', f'Run did not reach the exit: {final}'
-    assert final[5] == 'pk_111', f'Run missed a pickup: {final}'
-    assert all(final[i] == f'e{eid}_dead' for i, eid in zip((7, 8, 9, 10), ('1', '2', '3', '4'))), (
+    assert final[5] == 'pk_011', f'Run missed a pickup: {final}'
+    assert all(final[6 + eid] == f'e{eid}_dead' for eid in range(1, 6)), (
         f'Run missed an enemy: {final}'
     )
     print(f'Walkthrough: ^ + {total} ticks -> {final[0]}, {len(events)} milestone events')

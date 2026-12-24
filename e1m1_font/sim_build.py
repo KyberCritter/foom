@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Scott Ratchford. MIT; see LICENSE.
 # Note: Compiled E1M1 simulation data derives from DOOM1.WAD (id Software
 # shareware WAD). Do not commit WAD-derived .ttf binaries to the repository.
-"""Compile the E1M1 12-lane coupled FST into standard OpenType GSUB tables."""
+"""Compile the E1M1 13-lane coupled FST into standard OpenType GSUB tables."""
 
 from __future__ import annotations
 
@@ -108,7 +108,7 @@ def build_sim_font(
     output = Path(output)
     w = world if world is not None else world_mod.E1M1World()
 
-    # Lane state lists (12 lanes)
+    # Lane state lists (13 lanes)
     lane_lists = [list(s) for s in w.lane_states()]
     (
         all_cell,
@@ -122,9 +122,11 @@ def build_sim_font(
         all_e2,
         all_e3,
         all_e4,
+        all_e5,
         all_hp,
     ) = lane_lists
     all_states = [g for lane in lane_lists for g in lane]
+    enemy_ids = tuple(e.id for e in w.enemies)
 
     # Disjoint raw input slot glyphs per lane
     raw_cell = {c: f'r_cell_{_cmd_tag(c)}' for c in world_mod.COMMANDS}
@@ -136,7 +138,7 @@ def build_sim_font(
     }
     raw_pk = 'r_pk'
     raw_wpn = {'f': 'r_wpn_f', 'other': 'r_wpn_o'}
-    raw_enemies = {'e1': 'r_e1', 'e2': 'r_e2', 'e3': 'r_e3', 'e4': 'r_e4'}
+    raw_enemies = {'e1': 'r_e1', 'e2': 'r_e2', 'e3': 'r_e3', 'e4': 'r_e4', 'e5': 'r_e5'}
     raw_hp = 'r_hp'
 
     all_raw_cell = list(raw_cell.values())
@@ -222,6 +224,7 @@ def build_sim_font(
             raw_enemies['e2'],
             raw_enemies['e3'],
             raw_enemies['e4'],
+            raw_enemies['e5'],
             raw_hp,
         ]
     dot_raw_slots = expand_map[CMD_GLYPHS['.']]
@@ -243,6 +246,7 @@ def build_sim_font(
         (all_e2, [raw_enemies['e2']]),
         (all_e3, [raw_enemies['e3']]),
         (all_e4, [raw_enemies['e4']]),
+        (all_e5, [raw_enemies['e5']]),
         (all_hp, [raw_hp]),
     ]
     for st_list, raws in lane_raws:
@@ -259,9 +263,9 @@ def build_sim_font(
     pk_heal_0 = sorted(s for s in all_pk if s.startswith('pk_got0_'))
     pk_heal_2 = sorted(s for s in all_pk if s.startswith('pk_got2_'))
     wpn_fire = sorted(w.weapon_fire_states)
-    e_atk = {eid: sorted(w.enemy_atk_states[eid]) for eid in ('e1', 'e2', 'e3', 'e4')}
+    e_atk = {eid: sorted(w.enemy_atk_states[eid]) for eid in enemy_ids}
     all_door_lists = {'d1': all_d1, 'd2': all_d2, 'd3': all_d3}
-    all_enemy_lists = {'e1': all_e1, 'e2': all_e2, 'e3': all_e3, 'e4': all_e4}
+    all_enemy_lists = {'e1': all_e1, 'e2': all_e2, 'e3': all_e3, 'e4': all_e4, 'e5': all_e5}
 
     # Lookup 1 (top-level): TickStep — ONE single ChainContextSubst lookup!
     step_subtables: list[ot.ChainContextSubst] = []
@@ -271,23 +275,12 @@ def build_sim_font(
             _make_chain_format3_subtable(bt, inp, [], helper_idx[target], gid_map)
         )
 
-    # Slot 0: Cell_t
-    # BT = [Cell_{t-1}, H_{t-1}, D1_{t-1}, D2_{t-1}, D3_{t-1}, Pk_{t-1}, W_{t-1}, E1_{t-1}, E2_{t-1}, E3_{t-1}, E4_{t-1}, HP_{t-1}] (drop nothing? Wait: 11 elements!)
-    # Wait: the previous 11 glyphs before Cell_t are:
-    # [H_{t-1}, D1_{t-1}, D2_{t-1}, D3_{t-1}, Pk_{t-1}, W_{t-1}, E1_{t-1}, E2_{t-1}, E3_{t-1}, E4_{t-1}, HP_{t-1}] — NOT Cell_{t-1}!
-    # GOOD THING WE DOUBLE-CHECKED! The distance from Cell_{t-1} to Cell_t is 12!
-    # OpenType ChainContextSubst Format 3 can match backtrack up to 65535 glyphs,
-    # so backtrack length = 12 reads Cell_{t-1} cleanly!
-    # Let's verify exact backtrack lengths for slot k (0..11):
-    # To read slot k_{t-1}, backtrack length is 12 (includes slot k_{t-1} through slot (k-1)_t)!
-    #Wait: let's check coupled_probe: coupled_probe had 6 lanes, backtrack length 6!
-    # YES! Slot 0's backtrack in coupled_probe was [Pos_{t-1}, Door_{t-1}, Wpn_{t-1}, Enemy_{t-1}, Pk_{t-1}, HP_{t-1}] = 6 glyphs!
-    # So for 12 lanes, EVERY slot's backtrack length is 12:
-    #   [slot_k_{t-1}, slot_{k+1}_{t-1}, ..., slot_11_{t-1}, slot_0_t, ..., slot_{k-1}_t]
+    # For 13 lanes, EVERY slot's backtrack length is 13:
+    #   [slot_k_{t-1}, slot_{k+1}_{t-1}, ..., slot_12_{t-1}, slot_0_t, ..., slot_{k-1}_t]
 
     # --- Slot 0: Cell_t ---
-    # BT (12): [Cell, H, D1, D2, D3, Pk, W, E1, E2, E3, E4, HP]
-    base_bt_cell = [all_head, all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4]
+    # BT (13): [Cell, H, D1, D2, D3, Pk, W, E1, E2, E3, E4, E5, HP]
+    base_bt_cell = [all_head, all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5]
     # Pre-index outgoing edges by source cell
     edges_by_cell: dict[str, list[tuple[int, str, str | None]]] = {c: [] for c in all_cell}
     for (aid, mh), (bid, did) in w.edges.items():
@@ -303,7 +296,7 @@ def build_sim_font(
         # Exit switch: u on exit_cell facing exit_facing -> c_win
         if c == w.exit_cell:
             add_rule(
-                [[c], [f'h{w.exit_facing}'], all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_hp],
+                [[c], [f'h{w.exit_facing}'], all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp],
                 [raw_cell['u']],
                 'c_win',
             )
@@ -315,7 +308,7 @@ def build_sim_font(
             for cmd, hoff in move_cmds:
                 req_h = (mh - hoff) % 8
                 add_rule(
-                    [[c], [f'h{req_h}'], d1_c, d2_c, d3_c, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_hp],
+                    [[c], [f'h{req_h}'], d1_c, d2_c, d3_c, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp],
                     [raw_cell[cmd]],
                     nxt,
                 )
@@ -323,8 +316,8 @@ def build_sim_font(
         add_rule([[c]] + base_bt_cell + [all_hp], all_raw_cell, c)
 
     # --- Slot 1: Heading_t ---
-    # BT (12): [H, D1, D2, D3, Pk, W, E1, E2, E3, E4, HP, Cell_t]
-    mid_head = [all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4]
+    # BT (13): [H, D1, D2, D3, Pk, W, E1, E2, E3, E4, E5, HP, Cell_t]
+    mid_head = [all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5]
     for hi, h in enumerate(all_head):
         # Dead freeze (HP_{t-1} == hp_0)
         add_rule([[h]] + mid_head + [['hp_0'], all_cell], all_raw_head, h)
@@ -340,13 +333,13 @@ def build_sim_font(
         add_rule([[h]] + mid_head + [all_hp, all_cell], all_raw_head, h)
 
     # --- Slots 2, 3, 4: Door1_t, Door2_t, Door3_t ---
-    # Slot 2 (D1): BT = [D1, D2, D3, Pk, W, E1, E2, E3, E4, HP, Cell_t, H_t]
-    # Slot 3 (D2): BT = [D2, D3, Pk, W, E1, E2, E3, E4, HP, Cell_t, H_t, D1_t]
-    # Slot 4 (D3): BT = [D3, Pk, W, E1, E2, E3, E4, HP, Cell_t, H_t, D1_t, D2_t]
+    # Slot 2 (D1): BT = [D1, D2, D3, Pk, W, E1, E2, E3, E4, E5, HP, Cell_t, H_t]
+    # Slot 3 (D2): BT = [D2, D3, Pk, W, E1, E2, E3, E4, E5, HP, Cell_t, H_t, D1_t]
+    # Slot 4 (D3): BT = [D3, Pk, W, E1, E2, E3, E4, E5, HP, Cell_t, H_t, D1_t, D2_t]
     door_bt_tails = {
-        'd1': ([all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4], []),
-        'd2': ([all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4], [all_d1]),
-        'd3': ([all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4], [all_d1, all_d2]),
+        'd1': ([all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], []),
+        'd2': ([all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [all_d1]),
+        'd3': ([all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [all_d1, all_d2]),
     }
     for did in world_mod.DOOR_IDS:
         before_hp, after_h = door_bt_tails[did]
@@ -367,8 +360,8 @@ def build_sim_font(
             )
 
     # --- Slot 5: Pickups_t ---
-    # BT (12): [Pk, W, E1, E2, E3, E4, HP, Cell_t, H_t, D1_t, D2_t, D3_t]
-    pk_mid = [all_wpn, all_e1, all_e2, all_e3, all_e4]
+    # BT (13): [Pk, W, E1, E2, E3, E4, E5, HP, Cell_t, H_t, D1_t, D2_t, D3_t]
+    pk_mid = [all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5]
     pk_tail = [all_head, all_d1, all_d2, all_d3]
     priors_by_mask: dict[int, list[str]] = {m: [] for m in range(8)}
     for s in all_pk:
@@ -391,8 +384,8 @@ def build_sim_font(
         )
 
     # --- Slot 6: Weapon_t ---
-    # BT (12): [W, E1, E2, E3, E4, HP, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t]
-    w_mid = [all_e1, all_e2, all_e3, all_e4]
+    # BT (13): [W, E1, E2, E3, E4, E5, HP, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t]
+    w_mid = [all_e1, all_e2, all_e3, all_e4, all_e5]
     w_doors = [all_head, all_d1, all_d2, all_d3]
     for wst in all_wpn:
         _, phase, ammo_s = wst.split('_')
@@ -419,12 +412,10 @@ def build_sim_font(
                 add_rule([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [all_pk], [raw_wpn['f']], f'w_fire_{ammo - 1}')
             add_rule([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_ready_{ammo}')
 
-    # --- Slots 7, 8, 9, 10: E1_t, E2_t, E3_t, E4_t ---
-    # E1: [E1, E2, E3, E4, HP, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t, W_t]
-    # E2: [E2, E3, E4, HP, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t, W_t, E1_t]
-    # E3: [E3, E4, HP, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t, W_t, E1_t, E2_t]
-    # E4: [E4, HP, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t, W_t, E1_t, E2_t, E3_t]
-    enemy_ids = ('e1', 'e2', 'e3', 'e4')
+    # --- Slots 7..11: E1_t..E5_t ---
+    # E1: [E1, E2, E3, E4, E5, HP, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t, W_t]
+    # ...
+    # E5: [E5, HP, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t, W_t, E1_t, E2_t, E3_t, E4_t]
 
     def gate_door_classes(gate: str) -> tuple[list[str], list[str], list[str]]:
         return (
@@ -434,7 +425,7 @@ def build_sim_font(
         )
 
     for e_pos, eid in enumerate(enemy_ids):
-        before_hp = [all_enemy_lists[enemy_ids[j]] for j in range(e_pos + 1, 4)]
+        before_hp = [all_enemy_lists[enemy_ids[j]] for j in range(e_pos + 1, len(enemy_ids))]
         after_w = [all_enemy_lists[enemy_ids[j]] for j in range(e_pos)]
         e_raw = [raw_enemies[eid]]
 
@@ -523,8 +514,8 @@ def build_sim_font(
                 # Alert + out of view: stay alert (re-enter ch1), never revert to idle
                 add_rule(e_bt(est), e_raw, rst_target)
 
-    # --- Slot 11: HP_t ---
-    # BT (12): [HP, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t, W_t, E1_t, E2_t, E3_t, E4_t]
+    # --- Slot 12: HP_t ---
+    # BT (13): [HP, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t, W_t, E1_t, E2_t, E3_t, E4_t, E5_t]
     hp_doors = [all_head, all_d1, all_d2, all_d3]
     combos = w.overlapping_enemy_combos()
     dmg_combos: list[tuple[tuple[str, ...], int]] = []
@@ -541,11 +532,11 @@ def build_sim_font(
         (all_pk, 0),
     ]
 
-    add_rule([['hp_0'], all_cell] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4], [raw_hp], 'hp_0')
+    add_rule([['hp_0'], all_cell] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [raw_hp], 'hp_0')
     for v in range(1, world_mod.MAX_HP + 1):
         hp_st = f'hp_{v}'
         # Win freeze
-        add_rule([[hp_st], ['c_win']] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4], [raw_hp], hp_st)
+        add_rule([[hp_st], ['c_win']] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [raw_hp], hp_st)
         for pk_cls, heal_amt in heal_groups:
             for e_sub, dmg in dmg_combos:
                 nv = max(0, min(world_mod.MAX_HP, v + heal_amt) - dmg)
@@ -558,6 +549,7 @@ def build_sim_font(
                         e_atk['e2'] if 'e2' in e_sub_set else all_e2,
                         e_atk['e3'] if 'e3' in e_sub_set else all_e3,
                         e_atk['e4'] if 'e4' in e_sub_set else all_e4,
+                        e_atk['e5'] if 'e5' in e_sub_set else all_e5,
                     ],
                     [raw_hp],
                     f'hp_{nv}',
@@ -575,13 +567,13 @@ def build_sim_font(
         to_blank_idx = len(lookups)
         lookups.append(_make_single_subst_lookup({g: 'blank' for g in all_states}, gid_map))
         hide_sub = _make_chain_format3_subtable(
-            [], all_states, [all_states] * 12, to_blank_idx, gid_map
+            [], all_states, [all_states] * 13, to_blank_idx, gid_map
         )
     elif hide_mode == 'delete':
         to_empty_idx = len(lookups)
         lookups.append(_make_multiple_subst_lookup({g: [] for g in all_states}))
         hide_sub = _make_chain_format3_subtable(
-            [], all_states, [all_states] * 12, to_empty_idx, gid_map
+            [], all_states, [all_states] * 13, to_empty_idx, gid_map
         )
     else:
         raise ValueError(f'unknown hide_mode: {hide_mode}')
@@ -657,7 +649,7 @@ def build_sim_font(
         'gsub_bytes': gsub_bytes,
         'total_glyphs': len(glyph_order),
         'state_glyphs': len(all_states),
-        'lanes': 12,
+        'lanes': 13,
         'lane_sizes': [len(lane) for lane in lane_lists],
         'cells': len(w.cells),
         'edges_directed': len(w.edges),

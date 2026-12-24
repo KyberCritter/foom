@@ -4,12 +4,13 @@ Playable DOOM E1M1 inside a standard OpenType font (`FOOM-E1M1.ttf`), running in
 ordinary text editors with default-enabled GSUB `liga` shaping — no plugins,
 scripts, browser, or custom editor required.
 
-Typing commands after `^` drives a coupled 12-lane E1M1 simulation directly in
+Typing commands after `^` drives a coupled 13-lane E1M1 simulation directly in
 OpenType GSUB and renders a 32-column first-person COLRv0 viewport (with
-monochrome `glyf` fallback outlines), live door/pickup/enemy overlays, pistol
-and muzzle flash, numeric health/ammo HUD, and death/victory banners.
+monochrome `glyf` fallback outlines), live door/exit-switch/pickup/enemy
+overlays, pistol and muzzle flash, numeric health/ammo HUD, and death/victory
+screens.
 
-> **Scope note:** The playable font compiles a discrete, WAD-verified 81-cell
+> **Scope note:** The playable font compiles a discrete, WAD-verified 89-cell
 > E1M1 navigation graph rather than continuous 16.16 fixed-point DOOM physics.
 > See [RESEARCH.md](RESEARCH.md) for the separate arithmetic, BSP, collision,
 > RNG, and live-editor feasibility probes.
@@ -32,7 +33,7 @@ PYTHONDONTWRITEBYTECODE=1 editor_linux/.venv/bin/python build_release.py
 Pass `--out /path/to/dir` to write elsewhere. By default, `build_release.py`
 creates `dist/` (gitignored) containing:
 
-- `FOOM-E1M1.ttf` — playable font (1,098,952 bytes, 11,418 glyphs, 640 GSUB lookups)
+- `FOOM-E1M1.ttf` — playable font (2,394,568 bytes, 19,378 glyphs, 1,236 GSUB lookups)
 - `play_e1m1.rtf` — macOS TextEdit starter document (`^` in `FOOM E1M1` at 512 pt)
 - `play_e1m1.fodt` — LibreOffice Writer starter document (`^` in `FOOM E1M1` at 512 pt)
 - `LICENSE` — MIT license for original FOOM work
@@ -74,13 +75,14 @@ after `^`).
 | `f` | Fire pistol (when ready and ammo > 0) |
 | `.` | Wait / idle tick (advances doors, weapon cooldown, and enemy timers) |
 
-### Full E1M1 walkthrough (85 ticks)
+### Full E1M1 walkthrough (77 ticks)
 
-Paste this string after installing the font to clear all 3 progression doors,
-collect all 3 pickups, kill all 4 enemies, and activate the exit switch:
+Paste this string after installing the font to open all 3 progression doors,
+collect the Health Bonus and Shells, kill all 5 enemies, and activate the exit
+switch:
 
 ```text
-^ewewqqwwwwwwweweu.f..fwwwwewqwwwwwef..fwwwewwwwwwwu.f..f..fwwweewqqqwewu.f..f..fwweeu
+^ewewqqwwwwwwweweu.f..fwwwwewqwwwweewqqwef..fwwewwwwwwwwufafwfwfwfwwwufwfwfeeu
 ```
 
 ## Architecture
@@ -88,19 +90,21 @@ collect all 3 pickups, kill all 4 enemies, and activate the exit switch:
 `e1m1_font/build.py` compiles a deterministic OpenType font using the
 default-enabled `liga` feature:
 
-1. **`Expand`** (`MultipleSubst`): expands `^` and each command into 12 lane slots.
-2. **`TickStep`** (single `ChainContextSubst` lookup): steps all 12 coupled
-   lanes left-to-right in one pass — `Cell` (81 WAD-verified cells + `c_win`),
+1. **`Expand`** (`MultipleSubst`): expands `^` and each command into 13 lane slots.
+2. **`TickStep`** (single `ChainContextSubst` lookup): steps all 13 coupled
+   lanes left-to-right in one pass — `Cell` (89 WAD-verified cells + `c_win`),
    `Heading` (8 directions), `Door1`/`Door2`/`Door3` (E1M1 sectors 4, 76, 81),
    `Pickups` (3-bit mask), `Weapon` (pistol ready/fire/cool + ammo 0–15),
-   `E1`–`E4` (two Zombiemen and two Imps), and `HP` (0–12).
+   `E1`–`E5` (two Zombiemen, two Imps, and one Shotgun Guy), and `HP` (0–12).
 3. **`HideNonFinal`** (`ChainContextSubst`): hides non-final tick glyphs with
    zero-advance `blank`.
 4. **`CombinePose`** (`LigatureSubst`): combines `Cell` + `Heading` into a pose
    glyph (or `pose_win`).
-5. **`ResolvePickups` / `ResolveEnemies` / `ResolveDoors` / `ResolveWeapon` /
-   `ResolveHP`**: resolve door-aware, zero-advance COLRv0 + monochrome overlays
-   for sprites, doors, pistol/muzzle flash, HUD bars, and DEAD/WIN banners.
+5. **`ResolveWinStats` / `ResolvePickups` / `ResolveEnemies` / `ResolveDoors` /
+   `ResolveWeapon` / `ResolveHP`**: resolve door-aware, zero-advance COLRv0 +
+   monochrome overlays for sprites (including the Shotgun Guy), doors, the exit
+   switch panel, pistol/muzzle flash, HUD bars, 24 results-screen stat combos,
+   and DEAD/WIN banners.
 6. **`RenderViewport`** (`MultipleSubst`): expands the final pose into 32
    deduplicated COLRv0 + fallback wall/floor/ceiling columns (total advance
    1,024 font units).

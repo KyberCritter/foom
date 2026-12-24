@@ -391,7 +391,7 @@ for m in config.milestones {
     milestonesByTick[m.tick, default: []].append(m.label)
 }
 
-// 1. Live character-by-character typing across the full 89-tick playthrough
+// 1. Live character-by-character typing across the full 77-tick playthrough
 let (liveWin, liveTV) = makeOffscreenTextView(font: nsFont)
 _ = liveWin
 typeChar(liveTV, "^")
@@ -415,7 +415,7 @@ guard liveTV.string == "^" + config.fullCmds else {
     fail("Live NSTextView string mismatch after typing full playthrough")
 }
 
-// 2. Full clear + fresh retype of t=89 (win)
+// 2. Full clear + fresh retype of t=77 (win)
 liveTV.selectAll(nil)
 liveTV.delete(nil)
 let clearVerified = liveTV.string.isEmpty
@@ -437,22 +437,22 @@ _ = bsWin
 let prefix19 = String(fullChars.prefix(19))
 typeChar(bsTV, "^")
 typeString(bsTV, prefix19)
-snapshots.append(snapshot(bsTV, label: "bs_t23_fire_flash", outDir: outDir, dumpPng: config.dumpPngs))
+snapshots.append(snapshot(bsTV, label: "bs_t19_fire_flash", outDir: outDir, dumpPng: config.dumpPngs))
 
 bsTV.deleteBackward(nil) // -> t=18
 guard bsTV.string == "^" + String(fullChars.prefix(18)) else {
     fail("Backspace t=19 -> t=18 string mismatch")
 }
-snapshots.append(snapshot(bsTV, label: "bs_t22_door1_open", outDir: outDir, dumpPng: config.dumpPngs))
+snapshots.append(snapshot(bsTV, label: "bs_t18_door1_open", outDir: outDir, dumpPng: config.dumpPngs))
 
 bsTV.deleteBackward(nil) // -> t=17
 bsTV.deleteBackward(nil) // -> t=16
 guard bsTV.string == "^" + String(fullChars.prefix(16)) else {
     fail("Backspace t=18 -> t=16 string mismatch")
 }
-snapshots.append(snapshot(bsTV, label: "bs_t20_door1_closed", outDir: outDir, dumpPng: config.dumpPngs))
+snapshots.append(snapshot(bsTV, label: "bs_t16_door1_closed", outDir: outDir, dumpPng: config.dumpPngs))
 
-// 4. Bulk-paste full 89-tick playthrough into a fresh NSTextView in one atomic transaction
+// 4. Bulk-paste full 77-tick playthrough into a fresh NSTextView in one atomic transaction
 //    (avoids touching NSPasteboard.general or the pboard daemon in sandboxed runs)
 let (pasteWin, pasteTV) = makeOffscreenTextView(font: nsFont)
 _ = pasteWin

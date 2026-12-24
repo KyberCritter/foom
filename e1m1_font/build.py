@@ -6,14 +6,14 @@
 
 GSUB pipeline (under OpenType feature `liga`, enabled by default in both
 macOS TextEdit 1.21 and Linux LibreOffice Writer 24.2.7.2):
-  1. Expand             (MultipleSubst)    : ^ and cmds -> 12 simulation slots
-  2. TickStep           (ChainContextSubst): exact 12-lane E1M1 simulation
+  1. Expand             (MultipleSubst)    : ^ and cmds -> 13 simulation slots
+  2. TickStep           (ChainContextSubst): exact 13-lane E1M1 simulation
   3. HideNonFinal       (ChainContextSubst): hide all non-final tick glyphs
   4. CombinePose        (LigatureSubst)    : Cell + Heading -> pose_{c}_{h} | pose_win
   5. ResolveWinStats    (ChainContextSubst): Pk -> results overlay on pose_win (items/kills)
   6. ResolvePickups     (ChainContextSubst): Pk -> zero-advance sprite overlay (door-aware)
-  7. ResolveEnemies     (ChainContextSubst): E1..E4 -> zero-advance sprite overlays (door-aware)
-  8. ResolveDoors       (ChainContextSubst): D1..D3 -> zero-advance closed/mid door overlays
+  7. ResolveEnemies     (ChainContextSubst): E1..E5 -> zero-advance sprite overlays (door-aware)
+  8. ResolveDoors       (ChainContextSubst): D1..D3 -> zero-advance closed/mid door + exit switch overlays
   9. ResolveWeapon      (SingleSubst)      : W -> zero-advance HUD ammo readout overlay
  10. ResolveHP          (ChainContextSubst): HP -> HUD health/arms/face/armor + pistol/muzzle + DEAD/WIN banner
  11. RenderViewport     (MultipleSubst)    : pose -> 32 deduplicated COLRv0+fallback columns
@@ -81,7 +81,7 @@ def _enemy_visual_state(est: str) -> str:
 
 
 def _enemy_sprite_kind(eid: str) -> str:
-    return 'zombie' if eid in ('e1', 'e2') else 'imp'
+    return render_mod._enemy_sprite_kind(eid)
 
 
 def build_playable_font(
@@ -94,7 +94,7 @@ def build_playable_font(
     w = world if world is not None else world_mod.E1M1World()
     assets = render_mod.RenderAssets(w)
 
-    # 12-lane simulation states
+    # 13-lane simulation states
     lane_lists = [list(s) for s in w.lane_states()]
     (
         all_cell,
@@ -108,9 +108,11 @@ def build_playable_font(
         all_e2,
         all_e3,
         all_e4,
+        all_e5,
         all_hp,
     ) = lane_lists
     all_states = [g for lane in lane_lists for g in lane]
+    enemy_ids = tuple(e.id for e in w.enemies)
 
     # Disjoint raw input slot glyphs per lane (exact match to sim_build.py)
     raw_cell = {c: f'r_cell_{sim_build._cmd_tag(c)}' for c in world_mod.COMMANDS}
@@ -122,7 +124,7 @@ def build_playable_font(
     }
     raw_pk = 'r_pk'
     raw_wpn = {'f': 'r_wpn_f', 'other': 'r_wpn_o'}
-    raw_enemies = {'e1': 'r_e1', 'e2': 'r_e2', 'e3': 'r_e3', 'e4': 'r_e4'}
+    raw_enemies = {'e1': 'r_e1', 'e2': 'r_e2', 'e3': 'r_e3', 'e4': 'r_e4', 'e5': 'r_e5'}
     raw_hp = 'r_hp'
 
     all_raw_cell = list(raw_cell.values())
@@ -238,6 +240,7 @@ def build_playable_font(
             raw_enemies['e2'],
             raw_enemies['e3'],
             raw_enemies['e4'],
+            raw_enemies['e5'],
             raw_hp,
         ]
     dot_raw_slots = expand_map[sim_build.CMD_GLYPHS['.']]
@@ -259,6 +262,7 @@ def build_playable_font(
         (all_e2, [raw_enemies['e2']]),
         (all_e3, [raw_enemies['e3']]),
         (all_e4, [raw_enemies['e4']]),
+        (all_e5, [raw_enemies['e5']]),
         (all_hp, [raw_hp]),
     ]
     for st_list, raws in lane_raws:
@@ -273,9 +277,9 @@ def build_playable_font(
     pk_heal_0 = sorted(s for s in all_pk if s.startswith('pk_got0_'))
     pk_heal_2 = sorted(s for s in all_pk if s.startswith('pk_got2_'))
     wpn_fire = sorted(w.weapon_fire_states)
-    e_atk = {eid: sorted(w.enemy_atk_states[eid]) for eid in ('e1', 'e2', 'e3', 'e4')}
+    e_atk = {eid: sorted(w.enemy_atk_states[eid]) for eid in enemy_ids}
     all_door_lists = {'d1': all_d1, 'd2': all_d2, 'd3': all_d3}
-    all_enemy_lists = {'e1': all_e1, 'e2': all_e2, 'e3': all_e3, 'e4': all_e4}
+    all_enemy_lists = {'e1': all_e1, 'e2': all_e2, 'e3': all_e3, 'e4': all_e4, 'e5': all_e5}
 
     step_subtables: list[ot.ChainContextSubst] = []
 
@@ -283,7 +287,7 @@ def build_playable_font(
         step_subtables.append(mk_chain(bt, inp, [], helper_idx[target]))
 
     # Slot 0: Cell_t
-    base_bt_cell = [all_head, all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4]
+    base_bt_cell = [all_head, all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5]
     edges_by_cell: dict[str, list[tuple[int, str, str | None]]] = {c: [] for c in all_cell}
     for (aid, mh), (bid, did) in w.edges.items():
         edges_by_cell[aid].append((mh, bid, did))
@@ -295,7 +299,7 @@ def build_playable_font(
             continue
         if c == w.exit_cell:
             add_step(
-                [[c], [f'h{w.exit_facing}'], all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_hp],
+                [[c], [f'h{w.exit_facing}'], all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp],
                 [raw_cell['u']],
                 'c_win',
             )
@@ -306,14 +310,14 @@ def build_playable_font(
             for cmd, hoff in move_cmds:
                 req_h = (mh - hoff) % 8
                 add_step(
-                    [[c], [f'h{req_h}'], d1_c, d2_c, d3_c, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_hp],
+                    [[c], [f'h{req_h}'], d1_c, d2_c, d3_c, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp],
                     [raw_cell[cmd]],
                     nxt,
                 )
         add_step([[c]] + base_bt_cell + [all_hp], all_raw_cell, c)
 
     # Slot 1: Heading_t
-    mid_head = [all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4]
+    mid_head = [all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5]
     for hi, h in enumerate(all_head):
         add_step([[h]] + mid_head + [['hp_0'], all_cell], all_raw_head, h)
         add_step([[h]] + mid_head + [all_hp, ['c_win']], all_raw_head, h)
@@ -323,9 +327,9 @@ def build_playable_font(
 
     # Slots 2, 3, 4: Door1_t, Door2_t, Door3_t
     door_bt_tails = {
-        'd1': ([all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4], []),
-        'd2': ([all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4], [all_d1]),
-        'd3': ([all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4], [all_d1, all_d2]),
+        'd1': ([all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], []),
+        'd2': ([all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [all_d1]),
+        'd3': ([all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [all_d1, all_d2]),
     }
     for did in world_mod.DOOR_IDS:
         before_hp, after_h = door_bt_tails[did]
@@ -344,7 +348,7 @@ def build_playable_font(
             )
 
     # Slot 5: Pickups_t
-    pk_mid = [all_wpn, all_e1, all_e2, all_e3, all_e4]
+    pk_mid = [all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5]
     pk_tail = [all_head, all_d1, all_d2, all_d3]
     priors_by_mask: dict[int, list[str]] = {m: [] for m in range(8)}
     for s in all_pk:
@@ -362,7 +366,7 @@ def build_playable_font(
         add_step([priors_by_mask[mask]] + pk_mid + [all_hp, all_cell] + pk_tail, [raw_pk], f'pk_{mask:03b}')
 
     # Slot 6: Weapon_t
-    w_mid = [all_e1, all_e2, all_e3, all_e4]
+    w_mid = [all_e1, all_e2, all_e3, all_e4, all_e5]
     w_doors = [all_head, all_d1, all_d2, all_d3]
     for wst in all_wpn:
         _, phase, ammo_s = wst.split('_')
@@ -389,9 +393,7 @@ def build_playable_font(
                 add_step([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [all_pk], [raw_wpn['f']], f'w_fire_{ammo - 1}')
             add_step([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_ready_{ammo}')
 
-    # Slots 7..10: E1_t..E4_t
-    enemy_ids = ('e1', 'e2', 'e3', 'e4')
-
+    # Slots 7..11: E1_t..E5_t
     def gate_door_classes(gate: str) -> tuple[list[str], list[str], list[str]]:
         return (
             door_open['d1'] if gate == 'd1' else all_d1,
@@ -400,7 +402,7 @@ def build_playable_font(
         )
 
     for e_pos, eid in enumerate(enemy_ids):
-        before_hp = [all_enemy_lists[enemy_ids[j]] for j in range(e_pos + 1, 4)]
+        before_hp = [all_enemy_lists[enemy_ids[j]] for j in range(e_pos + 1, len(enemy_ids))]
         after_w = [all_enemy_lists[enemy_ids[j]] for j in range(e_pos)]
         e_raw = [raw_enemies[eid]]
 
@@ -487,7 +489,7 @@ def build_playable_font(
                 # Alert + out of view: stay alert (re-enter ch1), never revert to idle
                 add_step(e_bt(est), e_raw, rst_target)
 
-    # Slot 11: HP_t
+    # Slot 12: HP_t
     hp_doors = [all_head, all_d1, all_d2, all_d3]
     combos = w.overlapping_enemy_combos()
     dmg_combos = [(sub, sum(w.enemy_by_id[eid].damage for eid in sub)) for sub in combos]
@@ -495,10 +497,10 @@ def build_playable_font(
     dmg_combos.append(((), 0))
     heal_groups = [(pk_heal_0, w.pickups[0].heal), (pk_heal_2, w.pickups[2].heal), (all_pk, 0)]
 
-    add_step([['hp_0'], all_cell] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4], [raw_hp], 'hp_0')
+    add_step([['hp_0'], all_cell] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [raw_hp], 'hp_0')
     for v in range(1, world_mod.MAX_HP + 1):
         hp_st = f'hp_{v}'
-        add_step([[hp_st], ['c_win']] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4], [raw_hp], hp_st)
+        add_step([[hp_st], ['c_win']] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [raw_hp], hp_st)
         for pk_cls, heal_amt in heal_groups:
             for e_sub, dmg in dmg_combos:
                 nv = max(0, min(world_mod.MAX_HP, v + heal_amt) - dmg)
@@ -511,6 +513,7 @@ def build_playable_font(
                         e_atk['e2'] if 'e2' in e_sub_set else all_e2,
                         e_atk['e3'] if 'e3' in e_sub_set else all_e3,
                         e_atk['e4'] if 'e4' in e_sub_set else all_e4,
+                        e_atk['e5'] if 'e5' in e_sub_set else all_e5,
                     ],
                     [raw_hp],
                     f'hp_{nv}',
@@ -528,7 +531,7 @@ def build_playable_font(
     hide_lookup = ot.Lookup()
     hide_lookup.LookupType = 6
     hide_lookup.LookupFlag = 0
-    hide_lookup.SubTable = [mk_chain([], all_states, [all_states] * 12, to_blank_all_idx)]
+    hide_lookup.SubTable = [mk_chain([], all_states, [all_states] * 13, to_blank_all_idx)]
     hide_idx = len(lookups)
     lookups.append(hide_lookup)
 
@@ -552,14 +555,14 @@ def build_playable_font(
         return ov_helper_cache[key]
 
     # --- 5. ResolveWinStats (ChainContextSubst) ---
-    # Frame: [pose, D1, D2, D3, Pk, W, E1, E2, E3, E4, HP]
+    # Frame: [pose, D1, D2, D3, Pk, W, E1, E2, E3, E4, E5, HP]
     # On pose_win, replace the raw Pk slot with the results screen overlay for
-    # exact items count (popcount of 3-bit pickup mask) and kills count (0..4).
+    # exact items count (popcount of 3-bit pickup mask) and kills count (0..5).
     pk_by_count: dict[int, list[str]] = {n: [] for n in range(4)}
     for s in all_pk:
         mask = int(s.split('_')[-1], 2)
         pk_by_count[mask.bit_count()].append(s)
-    win_enemy_ids = ('e1', 'e2', 'e3', 'e4')
+    win_enemy_ids = enemy_ids
     dead_states = {eid: [f'{eid}_dead'] for eid in win_enemy_ids}
     alive_states = {
         eid: [s for s in all_enemy_lists[eid] if s != f'{eid}_dead']
@@ -571,13 +574,13 @@ def build_playable_font(
         inp = pk_by_count[items_count]
         if not inp:
             continue
-        for kill_mask in range(16):
+        for kill_mask in range(1 << len(win_enemy_ids)):
             kills_count = kill_mask.bit_count()
             target = assets.win_stat_overlays[(items_count, kills_count)]
             all_win_stats_set.add(target)
             la = [all_wpn] + [
                 dead_states[win_enemy_ids[i]] if (kill_mask >> i) & 1 else alive_states[win_enemy_ids[i]]
-                for i in range(4)
+                for i in range(len(win_enemy_ids))
             ]
             win_subs.append(
                 mk_chain(
@@ -596,7 +599,7 @@ def build_playable_font(
     lookups.append(resolve_win_stats_lk)
 
     # --- 6. ResolvePickups (ChainContextSubst) ---
-    # Frame: [pose, D1, D2, D3, Pk, W, E1, E2, E3, E4, HP]
+    # Frame: [pose, D1, D2, D3, Pk, W, E1, E2, E3, E4, E5, HP]
     # BT for Pk (4): [pose, D1, D2, D3]
     pk_subs: list[ot.ChainContextSubst] = []
     # Group exact (gate, target_ov, mask_bit_uncollected) rules across poses
@@ -642,7 +645,7 @@ def build_playable_font(
     lookups.append(resolve_pk_lk)
 
     # --- 7. ResolveEnemies (ChainContextSubst) ---
-    # Runs left-to-right over E1, E2, E3, E4 while D1, D2, D3 are still RAW!
+    # Runs left-to-right over E1..E5 while D1, D2, D3 are still RAW!
     e_subs: list[ot.ChainContextSubst] = []
     all_ov_e: dict[str, list[str]] = {}
     for e_pos, eid in enumerate(enemy_ids):
@@ -688,9 +691,14 @@ def build_playable_font(
     lookups.append(resolve_e_lk)
 
     # --- 8. ResolveDoors (ChainContextSubst) ---
-    # Runs left-to-right over D1, D2, D3 after Pk and E1..E4 have read raw door states!
+    # Runs left-to-right over D1, D2, D3 after Pk and E1..E5 have read raw door states!
+    # On poses that face the exit switch (linedef 330), D1 carries the switch
+    # panel overlay instead of a door overlay.
     d_subs: list[ot.ChainContextSubst] = []
     all_ov_d: dict[str, list[str]] = {}
+    switch_groups: dict[str, list[str]] = {}
+    for pose_name, gname in sorted(assets.pose_switch_overlays.items()):
+        switch_groups.setdefault(gname, []).append(pose_name)
     for d_pos, did in enumerate(world_mod.DOOR_IDS):
         d_states = all_door_lists[did]
         prior_d_ov = [all_ov_d[world_mod.DOOR_IDS[j]] for j in range(d_pos)]
@@ -710,6 +718,18 @@ def build_playable_font(
             ov_set.add(g_mid)
             d_subs.append(mk_chain(bt, closed_states, [], ov_helper(closed_states, g_closed)))
             d_subs.append(mk_chain(bt, mid_states, [], ov_helper(mid_states, g_mid)))
+
+        if did == 'd1':
+            for g_switch, pose_grp in sorted(switch_groups.items()):
+                ov_set.add(g_switch)
+                d_subs.append(
+                    mk_chain(
+                        [pose_grp] + prior_d_ov,
+                        d_states,
+                        [],
+                        ov_helper(d_states, g_switch),
+                    )
+                )
 
         d_to_blank = ov_helper(d_states, 'blank')
         d_subs.append(mk_chain([], d_states, [], d_to_blank))
@@ -733,7 +753,7 @@ def build_playable_font(
     }
 
     # --- 10. ResolveHP (ChainContextSubst) ---
-    # BT (10): [pose, ov_d1, ov_d2, ov_d3, ov_pk, ov_w, ov_e1, ov_e2, ov_e3, ov_e4]
+    # BT (11): [pose, ov_d1, ov_d2, ov_d3, ov_pk, ov_w, ov_e1, ov_e2, ov_e3, ov_e4, ov_e5]
     hp_subs: list[ot.ChainContextSubst] = []
     # Death banner (hp_0)
     hp_subs.append(mk_chain([], ['hp_0'], [], ov_helper(['hp_0'], 'ov_hp_0_dead')))
@@ -743,7 +763,7 @@ def build_playable_font(
         hp_subs.append(
             mk_chain(
                 [['pose_win'], all_ov_d['d1'], all_ov_d['d2'], all_ov_d['d3'], all_ov_pk, all_ov_w,
-                 all_ov_e['e1'], all_ov_e['e2'], all_ov_e['e3'], all_ov_e['e4']],
+                 all_ov_e['e1'], all_ov_e['e2'], all_ov_e['e3'], all_ov_e['e4'], all_ov_e['e5']],
                 [hp_st],
                 [],
                 ov_helper([hp_st], f'ov_hp_{v}_win'),
@@ -766,7 +786,7 @@ def build_playable_font(
             hp_subs.append(
                 mk_chain(
                     [all_poses, all_ov_d['d1'], all_ov_d['d2'], all_ov_d['d3'], all_ov_pk, ov_w_by_phase[phase],
-                     all_ov_e['e1'], all_ov_e['e2'], all_ov_e['e3'], all_ov_e['e4']],
+                     all_ov_e['e1'], all_ov_e['e2'], all_ov_e['e3'], all_ov_e['e4'], all_ov_e['e5']],
                     [hp_st],
                     [],
                     ov_helper([hp_st], f'ov_hp_{v}_{phase}'),
@@ -776,7 +796,7 @@ def build_playable_font(
             hp_subs.append(
                 mk_chain(
                     [pose_group, all_ov_d['d1'], all_ov_d['d2'], all_ov_d['d3'], all_ov_pk, ov_w_by_phase['ready'],
-                     all_ov_e['e1'], all_ov_e['e2'], all_ov_e['e3'], all_ov_e['e4']],
+                     all_ov_e['e1'], all_ov_e['e2'], all_ov_e['e3'], all_ov_e['e4'], all_ov_e['e5']],
                     [hp_st],
                     [],
                     ov_helper([hp_st], f'ov_hp_{v}_{reaction}'),
@@ -874,6 +894,7 @@ def build_playable_font(
         'poses': len(all_poses),
         'unique_column_glyphs': len(assets._col_cache),
         'unique_door_overlays': len(assets._door_cache),
+        'unique_switch_overlays': len(assets.switch_overlays),
         'unique_pickup_overlays': len(assets.pickup_overlays),
         'unique_enemy_overlays': len(assets.enemy_overlays),
         'colr_base_glyphs': len(colr_sorted),

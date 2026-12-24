@@ -286,21 +286,23 @@ Applying the single-lookup coupled architecture to local `DOOM1.WAD` data,
 `e1m1_font/build.py` compiles a complete playable E1M1 OpenType font under
 default-enabled `liga`:
 
-- **12 coupled lanes:** `Cell` (63 WAD-verified cells + `c_win`), `Heading`
+- **13 coupled lanes:** `Cell` (89 WAD-verified cells + `c_win`), `Heading`
   (8 directions), 3 progression doors (sectors 4, 76, 81), 3 pickups (Health
   Bonus #31, Shells #43, Medikit #19), pistol (`ready`/`fire`/`cool` + ammo
-  0–15), 4 enemies (Zombiemen #87/#10, Imps #16/#63), and player `HP` (0–12,
-  with death freeze at `hp_0` and exit switch linedef 330 → `c_win`).
+  0–15), 5 enemies (Zombiemen #87/#10, Imps #16/#63, Shotgun Guy #112), and
+  player `HP` (0–12, with death freeze at `hp_0` and exit switch linedef 330 →
+  `c_win`).
 - **Rendering:** 32-column deduplicated COLRv0 + monochrome `glyf` raycaster
   (fixed 1,024-unit line advance) with door-aware zero-advance overlays for
-  doors, pickups, enemies, pistol/muzzle flash, HUD HP/ammo bars, and
+  doors, the exit switch panel, pickups, enemies (including the Shotgun Guy),
+  pistol/muzzle flash, HUD HP/ammo bars, 24 results-screen stat combos, and
   DEAD/WIN banners.
-- **Metrics & speed:** 1,098,952 bytes (~1.05 MiB), 11,418 glyphs, 640 GSUB
+- **Metrics & speed:** 2,394,568 bytes (~2.28 MiB), 19,378 glyphs, 1,236 GSUB
   lookups, deterministic SHA-256
-  `eff55d0163575851517471942fcf58e147c95a59a4ff7f1bcc192dc30dade86b` (1.48 s
-  build). Full 89-tick playthrough shapes in ~2.7 ms in HarfBuzz and ~6.4 ms
+  `398bc7263c1d95a67eea95632afdca18c8d63ec778658283da32daf057e7b953` (2.63 s
+  build). Full 77-tick playthrough shapes in ~4.1 ms in HarfBuzz and ~9.3 ms
   in CoreText.
-- **Honest scope:** Gameplay runs on a **discrete, WAD-verified 63-cell
+- **Honest scope:** Gameplay runs on a **discrete, WAD-verified 89-cell
   navigation graph** with 8 headings and quantized timers/combat — not
   continuous 16.16 fixed-point DOOM physics, subsector rendering, or full
   enemy AI. The font is built locally via `build_release.py` and is not

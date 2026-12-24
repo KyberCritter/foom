@@ -3,21 +3,21 @@
 """End-to-end editor verification for FOOM E1M1 (macOS NSTextView + HarfBuzz).
 
 Verifies:
-  1. Live character-by-character typing of the full 89-tick E1M1 playthrough
+  1. Live character-by-character typing of the full 77-tick E1M1 playthrough
      into an unmodified offscreen AppKit NSTextView (macOS TextEdit's engine),
      using process-scoped CTFontManagerRegisterFontsForURL(.process).
   2. Visual assertions at key milestones:
-     spawn (^), pre_pickup (t=3), move/pickup (^ewew, t=4), door1_closed (t=20),
-     door1_open (t=22), fire_flash (t=23), enemy1_dead (t=26), exit_room (t=85),
-     win (t=89), and death_hp0.
+     spawn (^), pre_pickup (t=3), move/pickup (^ewew, t=4), door1_closed (t=16),
+     door1_open (t=18), fire_flash (t=19), enemy1_dead (t=22), exit_room (t=76),
+     win (t=77), and death_hp0.
   3. Live editing resilience in NSTextView:
-     - Backspace rollback t=23 -> t=22 -> t=20 (pixel-identical to typed)
-     - Full clear (selectAll + delete) + fresh retype of t=89 (pixel-identical)
-     - Paste of full 89-tick playthrough via private NSPasteboard (pixel-identical)
+     - Backspace rollback t=19 -> t=18 -> t=16 (pixel-identical to typed)
+     - Full clear (selectAll + delete) + fresh retype of t=77 (pixel-identical)
+     - Paste of full 77-tick playthrough via private NSPasteboard (pixel-identical)
      - Player death (hp_0) distinct red death screen
   4. Cross-engine HarfBuzz parity:
      100% identical glyph IDs, total advance (1024.0), and COLRv0 layer counts
-     against CoreText across every milestone, the full 89-tick playthrough,
+     against CoreText across every milestone, the full 77-tick playthrough,
      and death_hp0.
   5. Starter document generation & validation:
      - .rtf for macOS TextEdit (512 pt, FOOM E1M1 / FOOME1M1-Regular, text '^')
@@ -206,7 +206,7 @@ def _find_death_cmds(w: world_mod.E1M1World) -> str:
     nav_d1, h_d1 = test_sim._nav_cmds(w, w.spawn_cell, world_mod.START_HEADING, 'c20', allow_doors=False)
     turn_d1 = test_sim._shortest_turn(h_d1, w.door_cells['d1']['c20'])
     seq = nav_d1 + turn_d1 + 'u.w' + ('.' * 55)
-    assert w.run(seq)[11] == 'hp_0', f'Expected hp_0, got {w.run(seq)}'
+    assert w.run(seq)[12] == 'hp_0', f'Expected hp_0, got {w.run(seq)}'
     return seq
 
 
@@ -236,7 +236,7 @@ def main() -> None:
     w = world_mod.E1M1World()
     full_cmds, _ = test_sim.find_full_playthrough(w)
     death_cmds = _find_death_cmds(w)
-    assert len(full_cmds) == 85, f'Expected 85-tick playthrough, got {len(full_cmds)}'
+    assert len(full_cmds) == 77, f'Expected 77-tick playthrough, got {len(full_cmds)}'
     assert full_cmds[:4] == 'ewew', f'Expected first 4 cmds ewew, got {full_cmds[:4]!r}'
 
     # Note: full_cmds[:4] == 'ewew' IS the Health Bonus #31 pickup tick (t=4).
@@ -250,8 +250,8 @@ def main() -> None:
         {'label': 'door1_open', 'tick': 18},
         {'label': 'fire_flash', 'tick': 19},
         {'label': 'enemy1_dead', 'tick': 22},
-        {'label': 'exit_room', 'tick': 81},
-        {'label': 'win', 'tick': 85},
+        {'label': 'exit_room', 'tick': 76},
+        {'label': 'win', 'tick': 77},
     ]
 
     # Build starter RTF and FODT documents and validate their structure
@@ -375,12 +375,12 @@ def main() -> None:
 
         check_diff('spawn', 'move', 'spawn (^) -> move (^ewew)')
         check_diff('pre_pickup', 'pickup', 'pre_pickup (t=3) -> Health Bonus collected (t=4)')
-        check_diff('move', 'door1_closed', 'move (t=4) -> Door 1 closed (t=20)')
-        check_diff('door1_closed', 'door1_open', 'Door 1 closed (t=20) -> open (t=22)')
-        check_diff('door1_open', 'fire_flash', 'Door 1 open (t=22) -> muzzle flash + E1 pain (t=23)')
-        check_diff('fire_flash', 'enemy1_dead', 'fire_flash (t=23) -> E1 killed (t=26)')
-        check_diff('enemy1_dead', 'exit_room', 'E1 dead (t=26) -> Exit room (t=85)')
-        check_diff('exit_room', 'win', 'Exit room (t=85) -> Victory banner (t=89)')
+        check_diff('move', 'door1_closed', 'move (t=4) -> Door 1 closed (t=16)')
+        check_diff('door1_closed', 'door1_open', 'Door 1 closed (t=16) -> open (t=18)')
+        check_diff('door1_open', 'fire_flash', 'Door 1 open (t=18) -> muzzle flash + E1 pain (t=19)')
+        check_diff('fire_flash', 'enemy1_dead', 'fire_flash (t=19) -> E1 killed (t=22)')
+        check_diff('enemy1_dead', 'exit_room', 'E1 dead (t=22) -> Exit room + switch (t=76)')
+        check_diff('exit_room', 'win', 'Exit room + switch (t=76) -> Victory results screen (t=77)')
         check_diff('door1_open', 'death_hp0', 'Alive -> Player Death (hp_0)')
 
         # Verify move == pickup (both are ^ewew, t=4)
@@ -400,11 +400,11 @@ def main() -> None:
         # 2. Live editing resilience (pixel-identical assertions)
         print('\n=== Live Editing Resilience (NSTextView) ===')
         resilience_pairs = [
-            ('bs_t23_fire_flash', 'fire_flash', 'Fresh t=23 matches live-typed t=23'),
-            ('bs_t22_door1_open', 'door1_open', 'Backspace t=23 -> t=22 matches live-typed t=22'),
-            ('bs_t20_door1_closed', 'door1_closed', 'Backspace t=22 -> t=20 matches live-typed t=20'),
-            ('retype_win', 'win', 'Clear (selectAll+delete) + retype t=89 matches typed t=89'),
-            ('paste_win', 'win', 'Paste full 89-tick playthrough matches typed t=89'),
+            ('bs_t19_fire_flash', 'fire_flash', 'Fresh t=19 matches live-typed t=19'),
+            ('bs_t18_door1_open', 'door1_open', 'Backspace t=19 -> t=18 matches live-typed t=18'),
+            ('bs_t16_door1_closed', 'door1_closed', 'Backspace t=18 -> t=16 matches live-typed t=16'),
+            ('retype_win', 'win', 'Clear (selectAll+delete) + retype t=77 matches typed t=77'),
+            ('paste_win', 'win', 'Paste full 77-tick playthrough matches typed t=77'),
         ]
         for a, b, desc in resilience_pairs:
             d = _pixel_diff(raws[a], raws[b], bm_w, bm_h)
@@ -454,13 +454,13 @@ def main() -> None:
             if lbl == 'win':
                 hb_names = [glyph_order[i] for i in hb_ids]
                 ct_names = [glyph_order[i] for i in sh['ids']]
-                assert hb_names[-7] == 'ov_win_stats_i3_k4', (
-                    f'HarfBuzz win Pk slot = {hb_names[-7]!r}, expected ov_win_stats_i3_k4'
+                assert hb_names[-8] == 'ov_win_stats_i2_k5', (
+                    f'HarfBuzz win Pk slot = {hb_names[-8]!r}, expected ov_win_stats_i2_k5'
                 )
-                assert ct_names[-7] == 'ov_win_stats_i3_k4', (
-                    f'CoreText win Pk slot = {ct_names[-7]!r}, expected ov_win_stats_i3_k4'
+                assert ct_names[-8] == 'ov_win_stats_i2_k5', (
+                    f'CoreText win Pk slot = {ct_names[-8]!r}, expected ov_win_stats_i2_k5'
                 )
-                print('  PASS: win emits ov_win_stats_i3_k4 in both HarfBuzz and CoreText (Pk slot).')
+                print('  PASS: win emits ov_win_stats_i2_k5 in both HarfBuzz and CoreText (Pk slot).')
             print(
                 f'  {lbl:14s}: glyphs={len(hb_ids):4d}  adv={sum(hb_advs):6.1f}  '
                 f'colr_layers={sum(hb_layers):4d}  HB={hb_ms:5.2f}ms  CT={sh["ms"]:5.2f}ms  MATCH'
