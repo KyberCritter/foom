@@ -5,8 +5,8 @@ glyph for every allowed coordinate value. It builds two valid in-memory
 OpenType fonts from the supplied local E1M1 nodes:
 
 ```sh
-font_ticks/.venv/bin/python bsp/axis_bytes.py --coretext
-font_ticks/.venv/bin/python bsp/axis_bytes.py --route --coretext
+uv run --locked python bsp/axis_bytes.py --coretext
+uv run --locked python bsp/axis_bytes.py --route --coretext
 ```
 
 Omit `--coretext` outside macOS. Dependencies and licensing are as in

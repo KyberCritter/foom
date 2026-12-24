@@ -1,6 +1,6 @@
 # Graphite Tick Probe
 
-Source-only probe for the **Graphite arithmetic alternative** in [`PLAN.md`](../PLAN.md) and [`RESEARCH.md`](../RESEARCH.md): can ordinary Graphite rules do useful signed tick arithmetic, and does the same font switch to a standard GSUB control in a shaper without Graphite?
+Source-only probe for the **Graphite arithmetic alternative** in [`RESEARCH.md`](../.agents/docs/RESEARCH.md): can ordinary Graphite rules do useful signed tick arithmetic, and does the same font switch to a standard GSUB control in a shaper without Graphite?
 
 The answer established here is **yes for both, at shaper level, with an important compatibility limit**:
 
@@ -146,7 +146,7 @@ $GRAPHITE_TOOLCHAIN/env.sh                            environment helper
 
 `hb_pick` is compiled from [`tools/hb_pick.c`](tools/hb_pick.c). It links a static HarfBuzz built with `HB_HAVE_GRAPHITE2=ON` and no CoreText/Freetype/GLib/ICU shaper dependencies. Its shaper list is `["graphite2","ot","fallback"]`. HarfBuzz's `auto` selection uses its own order, which chooses `graphite2` for this font.
 
-A clean bootstrap from an empty temporary directory was verified in 55 seconds on this host. The project-local Python environment uses `requirements.txt` (`fonttools==4.60.1`, `uharfbuzz==0.52.0`). `uharfbuzz`'s bundled HarfBuzz reports shapers `["ot","coretext","fallback"]` and no `graphite2`, so it serves as an independent Graphite-less shaper probe.
+A clean bootstrap from an empty temporary directory was verified in 55 seconds on this host. Use uv for the Python dependencies. `uharfbuzz`'s bundled HarfBuzz reports shapers `["ot","coretext","fallback"]` and no `graphite2`, so it serves as an independent Graphite-less shaper probe.
 
 ## Build and interfaces
 
@@ -161,14 +161,14 @@ make probe         # JSON probe of w..f with Graphite2
 Direct commands:
 
 ```sh
-.venv/bin/python -m tickprobe build --toolchain "$GRAPHITE_TOOLCHAIN" \
+uv run --locked python -m tickprobe build --toolchain "$GRAPHITE_TOOLCHAIN" \
     --output build/GraphiteTickProbe.ttf
-.venv/bin/python -m tickprobe probe w..f --shaper graphite2
-.venv/bin/python -m tickprobe probe w..f --shaper ot
-.venv/bin/python -m tickprobe probe w..f --shaper auto
-.venv/bin/python -m tickprobe probe w..f --shaper uharfbuzz
-.venv/bin/python -m tickprobe probe w..f --shaper graphite2 --feature calc=off
-.venv/bin/python -m tickprobe probe w..f --shaper ot --feature calt=0
+uv run --locked python -m tickprobe probe w..f --shaper graphite2
+uv run --locked python -m tickprobe probe w..f --shaper ot
+uv run --locked python -m tickprobe probe w..f --shaper auto
+uv run --locked python -m tickprobe probe w..f --shaper uharfbuzz
+uv run --locked python -m tickprobe probe w..f --shaper graphite2 --feature calc=off
+uv run --locked python -m tickprobe probe w..f --shaper ot --feature calt=0
 ```
 
 `probe` accepts `--json` for the complete object: requested shaper, shaper family/version, available shaper list, features, selected path (`graphite-arithmetic`, `gsub-control`, `baseline`, `empty`, or `other`), glyph list with names/clusters/advances/offsets, width, and decoded states when the arithmetic path ran.
@@ -309,9 +309,8 @@ The toolchain's own documentation and source were used to design the probe; no d
 graphite_probe/
   .gitignore
   LICENSE                         MIT, Copyright (c) 2026 Scott Ratchford
-  Makefile                        venv, tools, build, test, probe, clean
+  Makefile                        tools, build, test, probe, clean
   README.md                       this document
-  requirements.txt                fonttools==4.60.1, uharfbuzz==0.52.0
   graphite/
     tick_recurrence.gdl           source GDL: feature calc, 4 positioning passes
   tickprobe/

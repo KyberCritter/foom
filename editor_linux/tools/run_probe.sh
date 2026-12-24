@@ -6,7 +6,11 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PROJECT="$ROOT/editor_linux"
-PY="${PY:-$PROJECT/.venv/bin/python}"
+if [[ -n "${PY:-}" ]]; then
+  python_cmd=("$PY")
+else
+  python_cmd=(uv run --locked --project "$ROOT" python)
+fi
 VM_DIR="${VM_DIR:?set VM_DIR to the temporary VM directory}"
 VM_IP="${VM_IP:-192.168.64.2}"
 SHARE="${SHARE:-$VM_DIR/host_share}"
@@ -16,7 +20,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 # Pin or verify the guest SSH host key from the trusted virtiofs share before
 # connecting. There is no StrictHostKeyChecking=no path in this runner.
-"$PY" "$PROJECT/tools/pin_host_key.py" \
+"${python_cmd[@]}" "$PROJECT/tools/pin_host_key.py" \
   --share "$SHARE" --host "$VM_IP" --known-hosts "$KNOWN_HOSTS"
 
 SSH_OPTS=(
@@ -40,15 +44,15 @@ mkdir -p "$SHARE/docs" "$SHARE/out"
 
 # Build the existing source-only integrated font into the temporary share.
 # Nothing is written under view_font/ or motion_font/ (PYTHONDONTWRITEBYTECODE=1).
-"$PY" "$ROOT/view_font/integrated.py" "$SHARE/e1m1-integrated.ttf" | tee "$SHARE/font-build.log"
+"${python_cmd[@]}" "$ROOT/view_font/integrated.py" "$SHARE/e1m1-integrated.ttf" | tee "$SHARE/font-build.log"
 
 # Generate the ordinary-text FODT documents read by LibreOffice Writer.
-"$PY" "$PROJECT/tools/make_documents.py" --output-dir "$SHARE/docs"
+"${python_cmd[@]}" "$PROJECT/tools/make_documents.py" --output-dir "$SHARE/docs"
 
 # Install the font user-locally inside the disposable VM, convert FODT -> PDF
 # with distro LibreOffice Writer (headless), inspect PDFs, rasterize 72 dpi PNGs.
 ssh "${SSH_OPTS[@]}" "ubuntu@$VM_IP" 'bash -s' < "$PROJECT/tools/guest_probe.sh"
 
 # Analyze text logs and PNG pixels on the host; results JSON is text-only.
-"$PY" "$PROJECT/tools/analyze_outputs.py" \
+"${python_cmd[@]}" "$PROJECT/tools/analyze_outputs.py" \
   --share "$SHARE" --output "$PROJECT/results/linux_libreoffice_writer.json"

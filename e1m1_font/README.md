@@ -77,19 +77,19 @@ Color output uses a 28-color `COLRv0`/`CPAL` palette (26 opaque + 2 translucent 
 
 ```sh
 # Build the playable font into a temp directory
-PYTHONDONTWRITEBYTECODE=1 editor_linux/.venv/bin/python e1m1_font/build.py /tmp/foom_e1m1.ttf
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python e1m1_font/build.py /tmp/foom_e1m1.ttf
 
 # End-to-end font build, CoreText bitmap, parity, and benchmark checks
 PYTHONDONTWRITEBYTECODE=1 CLANG_MODULE_CACHE_PATH=/tmp/swift-cache \
-  editor_linux/.venv/bin/python e1m1_font/test_font.py
+  uv run --locked python e1m1_font/test_font.py
 
 # Offscreen AppKit NSTextView live editing + HarfBuzz parity + starter doc checks
 PYTHONDONTWRITEBYTECODE=1 CLANG_MODULE_CACHE_PATH=/tmp/swift-cache \
-  editor_linux/.venv/bin/python e1m1_font/test_editors.py
+  uv run --locked python e1m1_font/test_editors.py
 
 # Optional: dump NSTextView milestone PNGs
 PYTHONDONTWRITEBYTECODE=1 CLANG_MODULE_CACHE_PATH=/tmp/swift-cache \
-  editor_linux/.venv/bin/python e1m1_font/test_editors.py --dump-pngs /tmp/foom-e1m1-snaps
+  uv run --locked python e1m1_font/test_editors.py --dump-pngs /tmp/foom-e1m1-snaps
 ```
 
 ## Observed Metrics

@@ -106,7 +106,7 @@ With `calt=0` the base glyphs `f`/`period` pass through at 600 units each and no
 
 ## Reproducible build and interfaces
 
-Requirements: Python 3.10+ (tested 3.15.3), `fonttools==4.60.1`, `uharfbuzz==0.52.0`; macOS with `swiftc` for CoreText tests; the local `../DOOM/linuxdoom-1.10/` source for build; `../oracle/` + `../DOOM1.WAD` for oracle comparison tests.
+Requirements: uv; macOS with `swiftc` for CoreText tests; the local `../DOOM/linuxdoom-1.10/` source for build; `../oracle/` + `../DOOM1.WAD` for oracle comparison tests.
 
 ```sh
 cd weapon_font
@@ -121,12 +121,12 @@ make probe         # HarfBuzz probe of f*19
 Direct commands:
 
 ```sh
-.venv/bin/python -m weaponfont build --output build/PistolTickProbe.ttf \
+uv run --locked python -m weaponfont build --output build/PistolTickProbe.ttf \
     [--doom-source ../DOOM/linuxdoom-1.10]
-.venv/bin/python -m weaponfont timing
-.venv/bin/python -m weaponfont probe 'fffffffffffffffffff' --json
-.venv/bin/python -m weaponfont probe 'fffffffffffffffffff' --calt 0 --json
-.venv/bin/python -m weaponfont oracle 'fffffffffffffff....' \
+uv run --locked python -m weaponfont timing
+uv run --locked python -m weaponfont probe 'fffffffffffffffffff' --json
+uv run --locked python -m weaponfont probe 'fffffffffffffffffff' --calt 0 --json
+uv run --locked python -m weaponfont oracle 'fffffffffffffff....' \
     --oracle-binary /path/to/temp/oracle --json
 ```
 
@@ -237,9 +237,8 @@ weapon_font/
   .gitignore
   LICENSE                         MIT, Copyright (c) 2026 Scott Ratchford
   NOTICE                          MIT code + upstream id Software DOOM GPLv2 attribution
-  Makefile                        venv, build, test, probe, clean
+  Makefile                        build, test, probe, clean
   README.md
-  requirements.txt                fonttools==4.60.1, uharfbuzz==0.52.0
   weaponfont/
     __init__.py
     __main__.py                   python -m weaponfont build|timing|probe|oracle

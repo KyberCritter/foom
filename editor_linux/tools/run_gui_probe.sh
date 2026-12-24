@@ -5,7 +5,11 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PROJECT="$ROOT/editor_linux"
-PY="${PY:-$PROJECT/.venv/bin/python}"
+if [[ -n "${PY:-}" ]]; then
+  python_cmd=("$PY")
+else
+  python_cmd=(uv run --locked --project "$ROOT" python)
+fi
 VM_DIR="${VM_DIR:?set VM_DIR to the temporary VM directory}"
 VM_IP="${VM_IP:-192.168.64.2}"
 SHARE="${SHARE:-$VM_DIR/host_share}"
@@ -14,7 +18,7 @@ KNOWN_HOSTS="${KNOWN_HOSTS:-$VM_DIR/known_hosts}"
 export PYTHONDONTWRITEBYTECODE=1
 
 # Pin or verify the guest SSH host key from the trusted virtiofs share.
-"$PY" "$PROJECT/tools/pin_host_key.py" \
+"${python_cmd[@]}" "$PROJECT/tools/pin_host_key.py" \
   --share "$SHARE" --host "$VM_IP" --known-hosts "$KNOWN_HOSTS"
 
 SSH_OPTS=(
@@ -37,11 +41,11 @@ SSH_OPTS=(
 mkdir -p "$SHARE/gui"
 
 # Build the existing integrated font from source into the temp share.
-"$PY" "$ROOT/view_font/integrated.py" "$SHARE/e1m1-integrated.ttf" | tee "$SHARE/gui_font_build.log"
+"${python_cmd[@]}" "$ROOT/view_font/integrated.py" "$SHARE/e1m1-integrated.ttf" | tee "$SHARE/gui_font_build.log"
 
 # Blank FODT fixture: one empty paragraph already styled in the installed font
 # at 512 pt on a Letter page with 0.5 in margins.
-PYTHONPATH="$PROJECT/tools" "$PY" - "$SHARE/gui/gui-live.fodt" <<'PY'
+PYTHONPATH="$PROJECT/tools" "${python_cmd[@]}" - "$SHARE/gui/gui-live.fodt" <<'PY'
 import sys
 from pathlib import Path
 from make_documents import make_fodt
@@ -52,5 +56,5 @@ PY
 ssh "${SSH_OPTS[@]}" "ubuntu@$VM_IP" 'bash -s' < "$PROJECT/tools/guest_gui_probe.sh"
 
 # Analyze saved snapshots/screenshots/logs on the host and write text JSON.
-"$PY" "$PROJECT/tools/analyze_gui_outputs.py" \
+"${python_cmd[@]}" "$PROJECT/tools/analyze_gui_outputs.py" \
   --share "$SHARE" --output "$PROJECT/results/linux_libreoffice_writer_live_gui.json"

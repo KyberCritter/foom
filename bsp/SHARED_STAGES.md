@@ -6,7 +6,7 @@ diagonal nodes with different origins and coefficients. One selector-driven
 Boolean circuit and one set of wire glyphs is used for both decisions.
 
 ```sh
-font_ticks/.venv/bin/python bsp/shared_stages.py --coretext
+uv run --locked python bsp/shared_stages.py --coretext
 ```
 
 Omit `--coretext` outside macOS. `--count` builds and counts the abstract

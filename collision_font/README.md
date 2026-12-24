@@ -41,13 +41,12 @@ class; `H0`–`H6` track comparisons against `floor + player_height` and
 
 ## Build and test
 
-Use Python with `fontTools` and `uharfbuzz` installed (for example
-`editor_linux/.venv/bin/python`). Build only to a temporary path; generated
-fonts embed local WAD-derived thresholds and must not be committed.
+Use uv from the repository root. Build to a temporary path because the
+generated fonts contain thresholds from the local WAD.
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 editor_linux/.venv/bin/python collision_font/build.py /tmp/collision.ttf
-PYTHONDONTWRITEBYTECODE=1 CLANG_MODULE_CACHE_PATH=/tmp/swift-cache editor_linux/.venv/bin/python collision_font/test.py
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python collision_font/build.py /tmp/collision.ttf
+PYTHONDONTWRITEBYTECODE=1 CLANG_MODULE_CACHE_PATH=/tmp/swift-cache uv run --locked python collision_font/test.py
 ```
 
 `test.py` builds the font twice in a temporary directory to verify

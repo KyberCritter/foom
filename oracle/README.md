@@ -8,7 +8,7 @@ On macOS with the command-line developer tools (`cc`), Python 3 and a little-end
 
 ```sh
 ./oracle/run 'w..f' > trace.jsonl
-python3 oracle/test.py
+uv run --locked python oracle/test.py
 ```
 
 Every run builds a fresh executable in a temporary directory, runs it, and removes that directory. The checkout and WAD are read-only. Runtime requires `DOOM/linuxdoom-1.10/` and `DOOM1.WAD` next to `oracle/`. Startup diagnostics go to stderr; stdout is newline-delimited JSON only. Nonzero exit indicates invalid input, a build failure, or engine failure. The wrapper accepts exactly one argument (the empty string is valid). Commands are case-sensitive ASCII, with **one tick per character**:
@@ -47,7 +47,7 @@ original default records:
 
 ```sh
 ORACLE_OBSERVE=1 ./oracle/run 'w..f'
-python3 oracle/test_extended.py
+uv run --locked python oracle/test_extended.py
 ```
 
 The fields are engine state, not an event replay: `health`, `armor`, `bullets`,
@@ -76,7 +76,7 @@ monster dies by tick 459. This interaction test covers only a partial route.
 ## Full E1M1 regression
 
 ```sh
-python3 oracle/test_e1m1.py
+uv run --locked python oracle/test_e1m1.py
 ```
 
 This test builds once in a temporary directory and runs a 1,774-character

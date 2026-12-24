@@ -96,7 +96,7 @@ Both shapers scale **strictly linearly** (`~3.2 µs/tick` in HarfBuzz, `~9.1 µs
    - `k = 8`: PASS at 10,240 chars (81,920 expanded), FAIL at 10,241.
    - `k = 10`: PASS at 10,240 chars (102,400 expanded), FAIL at 10,241.
 
-   This explains why the earlier adder probe in `RESEARCH.md` passed at 150 words (9,750 input chars) and returned unchanged glyphs at 200 words (13,000 input chars). Because `Expand` maps 1 input character to 6 lane glyphs, this architecture supports **10,239 ticks** in CoreText (~5.8× the 1,774-tick E1M1 run) without needing slot compression.
+   This explains why the earlier adder probe in [the research notes](../.agents/docs/RESEARCH.md) passed at 150 words (9,750 input chars) and returned unchanged glyphs at 200 words (13,000 input chars). Because `Expand` maps 1 input character to 6 lane glyphs, this architecture supports **10,239 ticks** in CoreText (~5.8× the 1,774-tick E1M1 run) without needing slot compression.
 
 2. **`HideNonFinal` delete mode (`sub @AllState by NULL;`) emits a sentinel glyph in CoreText.**
    - HarfBuzz cleanly deleted all non-final glyphs (exact output count `37` at all lengths 100–2,500).
@@ -107,11 +107,11 @@ Both shapers scale **strictly linearly** (`~3.2 µs/tick` in HarfBuzz, `~9.1 µs
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 CLANG_MODULE_CACHE_PATH=/tmp/swift-cache \
-  editor_linux/.venv/bin/python coupled_probe/test.py
+  uv run --locked python coupled_probe/test.py
 ```
 
 To build a temporary font directly:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 editor_linux/.venv/bin/python coupled_probe/build.py /tmp/coupled.ttf
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python coupled_probe/build.py /tmp/coupled.ttf
 ```

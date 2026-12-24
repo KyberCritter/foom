@@ -12,8 +12,7 @@ Run from the repository root using a C compiler and a Python 3 environment
 with fontTools and uharfbuzz. For example:
 
 ```sh
-python -m pip install fonttools==4.60.1 uharfbuzz==0.52.0
-python bsp/check.py
+uv run --locked python bsp/check.py
 ```
 
 Observed with fontTools 4.60.1 and uharfbuzz 0.52.0:

@@ -8,11 +8,11 @@ so far. There is no surrounding chrome, HUD text, caption, or statistics: only
 the gameplay and the typed letters.
 
 Usage:
-    PYTHONDONTWRITEBYTECODE=1 editor_linux/.venv/bin/python \
+    PYTHONDONTWRITEBYTECODE=1 uv run --locked python \
         e1m1_font/make_walkthrough_gif.py
 
     # Reuse an already-built font and keep the composed frames:
-    PYTHONDONTWRITEBYTECODE=1 editor_linux/.venv/bin/python \
+    PYTHONDONTWRITEBYTECODE=1 uv run --locked python \
         e1m1_font/make_walkthrough_gif.py \
         --ttf dist/FOOM-E1M1.ttf --out dist/FOOM-E1M1-walkthrough.gif
 """

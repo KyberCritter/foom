@@ -40,8 +40,8 @@ Build and test from the repository root, using the local WAD, Doom source,
 fontTools and uharfbuzz; macOS Swift is needed for CoreText:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 view_font/grounded_view.py "$TMPDIR/e1m1-grounded-view.ttf"
-MOTION_ORACLE=oracle/run PYTHONDONTWRITEBYTECODE=1 python3 -u view_font/test_grounded_view.py
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python view_font/grounded_view.py "$TMPDIR/e1m1-grounded-view.ttf"
+MOTION_ORACLE=oracle/run PYTHONDONTWRITEBYTECODE=1 uv run --locked python -u view_font/test_grounded_view.py
 ```
 
 Observed with fontTools 4.69.1 and uharfbuzz 0.57.0 on macOS:
@@ -108,9 +108,9 @@ From the repository root, with the dependencies and local inputs described
 below:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 view_font/turning.py "$TMPDIR/e1m1-turn.ttf"
-MOTION_ORACLE=oracle/run PYTHONDONTWRITEBYTECODE=1 python3 -u view_font/test_turning.py
-PYTHONDONTWRITEBYTECODE=1 python3 -u view_font/measure_turning.py
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python view_font/turning.py "$TMPDIR/e1m1-turn.ttf"
+MOTION_ORACLE=oracle/run PYTHONDONTWRITEBYTECODE=1 uv run --locked python -u view_font/test_turning.py
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python -u view_font/measure_turning.py
 ```
 
 On macOS, fontTools 4.69.1 and uharfbuzz 0.57.0, the tests reported:
@@ -195,9 +195,9 @@ local `DOOM1.WAD`, the local Doom source, a C compiler, and macOS Swift for
 CoreText tests:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 view_font/integrated.py "$TMPDIR/e1m1-integrated.ttf"
-MOTION_ORACLE=oracle/run PYTHONDONTWRITEBYTECODE=1 python3 -u view_font/test_integrated.py
-PYTHONDONTWRITEBYTECODE=1 python3 -u view_font/test_sector.py
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python view_font/integrated.py "$TMPDIR/e1m1-integrated.ttf"
+MOTION_ORACLE=oracle/run PYTHONDONTWRITEBYTECODE=1 uv run --locked python -u view_font/test_integrated.py
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python -u view_font/test_sector.py
 ```
 
 Observed with fontTools 4.69.1 and uharfbuzz 0.57.0 on macOS:
@@ -250,7 +250,7 @@ floor background layers.
 units. For example:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 view_font/integrated.py "$TMPDIR/open-door.ttf" --ceiling 4=128
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python view_font/integrated.py "$TMPDIR/open-door.ttf" --ceiling 4=128
 ```
 
 The supplied WAD's sector 4 has floor and default ceiling 0; at the separately
@@ -301,10 +301,9 @@ From the repository root, with Python 3 and a macOS Swift toolchain for the
 CoreText check:
 
 ```sh
-python3 -m pip install fonttools==4.69.1 uharfbuzz==0.57.0
-python3 view_font/view.py --font /tmp/e1m1-columns.ttf \
+uv run --locked python view_font/view.py --font /tmp/e1m1-columns.ttf \
   --sample /tmp/e1m1-view.txt --coretext-cases /tmp/e1m1-cases.txt
-python3 view_font/check_geometry.py
+uv run --locked python view_font/check_geometry.py
 swift view_font/coretext.swift /tmp/e1m1-columns.ttf /tmp/e1m1-cases.txt
 ```
 

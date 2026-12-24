@@ -5,9 +5,9 @@ E1M1 BSP. Unlike `check.py`'s point-to-leaf lookup, its rules represent
 **individual node predicates** and follow the tree during shaping.
 
 ```sh
-python bsp/dynamic.py
+uv run --locked python bsp/dynamic.py
 # On macOS with Swift and CoreText:
-python bsp/dynamic.py --coretext
+uv run --locked python bsp/dynamic.py --coretext
 ```
 
 Requires the dependencies of the baseline `check.py`: Python, fontTools,

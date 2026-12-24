@@ -86,7 +86,6 @@ Every `.` advances `x` by the retained momentum and decays `k`.
 | `aat_probe/build_morx.py` | Builds the TTF in memory and hand-packs the `morx` contextual table; writes fonts only to the requested output dir |
 | `aat_probe/coretext_shape.swift` | CoreText CTLine/CTRun glyph probe |
 | `aat_probe/run_probe.py` | Builds fonts in a temp dir, runs reference, HarfBuzz and CoreText, checks precedence/reset/determinism |
-| `aat_probe/requirements.txt` | Python packages used by the probe |
 | `aat_probe/LICENSE` | MIT license |
 
 No font binary, compiled binary, WAD-derived data, or generated full JSON
@@ -98,9 +97,7 @@ go to temporary paths and are reproducible with `build_morx.py` /
 
 ```sh
 cd aat_probe
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python run_probe.py --json-out "${TMPDIR:-/tmp}/aat_probe_results.json"
+uv run --locked python run_probe.py --json-out "${TMPDIR:-/tmp}/aat_probe_results.json"
 ```
 
 `--json-out` is optional and writes the full reproducibility JSON outside the

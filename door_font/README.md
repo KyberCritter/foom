@@ -14,8 +14,8 @@ It uses the same `^`, `u` and `.` text and `calt` feature. Build and test it
 from the repository root:
 
 ```sh
-python3 door_font/projected.py /absolute/temporary/path/door-view.ttf
-python3 door_font/test_projected.py
+uv run --locked python door_font/projected.py /absolute/temporary/path/door-view.ttf
+uv run --locked python door_font/test_projected.py
 ```
 
 The builder compiles the native oracle in a temporary directory and obtains
@@ -83,8 +83,8 @@ Use Python with `fonttools` and `uharfbuzz` installed (for example in a
 virtual environment outside the checkout). From the repository root:
 
 ```sh
-python3 door_font/build.py /absolute/temporary/path/door.ttf
-python3 door_font/test.py
+uv run --locked python door_font/build.py /absolute/temporary/path/door.ttf
+uv run --locked python door_font/test.py
 ```
 
 The explicit output path is required. The generated font incorporates values

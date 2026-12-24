@@ -7,7 +7,7 @@ It does **not** yet integrate those nodes into the axis route or cover the
 other 60 diagonal nodes.
 
 ```sh
-font_ticks/.venv/bin/python bsp/diagonal_bits.py --bytes --coretext
+uv run --locked python bsp/diagonal_bits.py --bytes --coretext
 ```
 
 Omit `--coretext` outside macOS. Omit `--bytes` to test the circuit with

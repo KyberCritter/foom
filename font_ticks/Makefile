@@ -1,33 +1,24 @@
-PYTHON ?= python3
-VENV := .venv
-V := $(VENV)/bin
-STAMP := $(VENV)/.installed
+UV ?= uv
+PYTHON := $(UV) run --locked python
 
-.PHONY: all venv build test test-harfbuzz test-coretext probe clean
+.PHONY: all build test test-harfbuzz test-coretext probe clean
 
 all: test
 
-venv: $(STAMP)
-
-$(STAMP): requirements.txt
-	$(PYTHON) -m venv $(VENV)
-	$(V)/python -m pip install --disable-pip-version-check -r requirements.txt
-	@touch $(STAMP)
-
-build: venv
-	$(V)/python -m tickfont build --output build/TickTags.ttf
+build:
+	$(PYTHON) -m tickfont build --output build/TickTags.ttf
 
 test: build
-	$(V)/python -m unittest discover -s tests -t . -v
+	$(PYTHON) -m unittest discover -s tests -t . -v
 
 test-harfbuzz: build
-	$(V)/python -m unittest tests.test_model tests.test_harfbuzz -v
+	$(PYTHON) -m unittest tests.test_model tests.test_harfbuzz -v
 
 test-coretext: build
-	$(V)/python -m unittest tests.test_coretext -v
+	$(PYTHON) -m unittest tests.test_coretext -v
 
 probe: build
-	$(V)/python -m tickfont probe w..f --font build/TickTags.ttf
+	$(PYTHON) -m tickfont probe w..f --font build/TickTags.ttf
 
 clean:
 	rm -rf build

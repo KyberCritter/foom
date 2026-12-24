@@ -46,7 +46,7 @@ Built from the existing source, without editing `view_font/`, `motion_font/`, or
 
 ```sh
 # from the repository root
-PYTHONDONTWRITEBYTECODE=1 editor_linux/.venv/bin/python \
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python \
   view_font/integrated.py "$VM_DIR/host_share/e1m1-integrated.ttf"
 ```
 
@@ -227,11 +227,9 @@ On this Mac, with an approved temporary directory and network access (commands a
 
 ```sh
 cd editor_linux
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
 
 export VM_DIR=/path/inside/approved/temp/editor_linux_vm
-.venv/bin/python tools/prepare_vm.py --work-dir "$VM_DIR"
+uv run --locked python tools/prepare_vm.py --work-dir "$VM_DIR"
 ```
 
 `prepare_vm.py` downloads the pinned Ubuntu 24.04 arm64 cloud image (604,613,120 bytes; SHA-256 `988fa609ca9078ab9374d7574adb0c86ff108340a1afd24e1131018dcf9fb6c5`), converts its qcow2 clusters to a 20 GiB raw disk, creates a throw-away SSH identity and NoCloud seed ISO, compiles `vz_runner.swift`, and ad-hoc signs it with the Virtualization entitlement. Its cloud-init runcmd writes the guest's ed25519 SSH host public key and fingerprint into the host-owned virtiofs share before readiness. Start the headless VM from the temp directory:
@@ -251,7 +249,7 @@ Pin the host key from the trusted virtiofs share before any SSH call. This write
 
 ```sh
 cd editor_linux
-.venv/bin/python tools/pin_host_key.py \
+uv run --locked python tools/pin_host_key.py \
   --share "$VM_DIR/host_share" --host 192.168.64.2 \
   --known-hosts "$VM_DIR/known_hosts"
 ```
@@ -334,7 +332,7 @@ sudo apt-get install -y libreoffice-writer poppler-utils fontconfig python3
 
 # 2. Build the existing font on a machine that has the repo/WAD, or copy in the
 #    already-generated temp font (never upload it to a third-party service):
-#    PYTHONDONTWRITEBYTECODE=1 editor_linux/.venv/bin/python \
+#    PYTHONDONTWRITEBYTECODE=1 uv run --locked python \
 #      view_font/integrated.py e1m1-integrated.ttf
 mkdir -p ~/.local/share/fonts
 cp e1m1-integrated.ttf ~/.local/share/fonts/
@@ -342,7 +340,7 @@ fc-cache -f ~/.local/share/fonts
 fc-match 'E1M1 Integrated Probe'
 
 # 3. Generate ordinary FODT documents and convert them with Writer headless.
-python3 tools/make_documents.py --output-dir docs
+uv run --locked python tools/make_documents.py --output-dir docs
 mkdir -p out
 soffice --headless --norestore -env:UserInstallation=file:///tmp/lo-profile-e1m1 \
   --convert-to pdf --outdir out docs/*.fodt
@@ -362,7 +360,6 @@ editor_linux/
   .gitignore
   LICENSE                       MIT, Copyright (c) 2026 Scott Ratchford
   README.md                     this report
-  requirements.txt              fonttools==4.60.1, uharfbuzz==0.52.0, pillow==13.0.0, pycdlib==1.14.0
   results/
     font-build.log                            font build statistics for the batch run
     linux_environment.txt                     batch guest OS/package/fontconfig facts

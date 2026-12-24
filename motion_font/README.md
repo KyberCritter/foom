@@ -6,8 +6,8 @@ data nor generated fonts belong in source control. Install Python packages
 `fonttools` and `uharfbuzz`, then from the repository root:
 
 ```sh
-python3 motion_font/build.py /some/temporary/directory/motion.ttf
-MOTION_ORACLE=oracle/run python3 motion_font/test_motion.py
+uv run --locked python motion_font/build.py /some/temporary/directory/motion.ttf
+MOTION_ORACLE=oracle/run uv run --locked python motion_font/test_motion.py
 ```
 
 The generated `.ttf.json` alongside the font maps glyph names to the four
@@ -70,9 +70,9 @@ modulo 2^32, which also applies to raw signed 16.16 values.
 Run, from the repository root:
 
 ```sh
-python3 motion_font/adder.py /some/temporary/directory/adder.ttf
-python3 motion_font/test_adder.py
-python3 motion_font/measure_adder.py
+uv run --locked python motion_font/adder.py /some/temporary/directory/adder.ttf
+uv run --locked python motion_font/test_adder.py
+uv run --locked python motion_font/measure_adder.py
 ```
 
 The tests compare 2,175 deterministic operand pairs against Python integer
@@ -159,10 +159,10 @@ The `moving` backend keeps the earlier moving-carry implementation for
 comparison. Use `--method scan` to choose the preserving scan:
 
 ```sh
-python3 motion_font/recurrence.py /some/temporary/directory/scan.ttf --method scan --ticks 128
-python3 motion_font/test_recurrence.py
-python3 motion_font/measure_recurrence.py --method scan
-python3 motion_font/measure_recurrence.py --method moving
+uv run --locked python motion_font/recurrence.py /some/temporary/directory/scan.ttf --method scan --ticks 128
+uv run --locked python motion_font/test_recurrence.py
+uv run --locked python motion_font/measure_recurrence.py --method scan
+uv run --locked python motion_font/measure_recurrence.py --method moving
 ```
 
 Both backends passed the same four-bit exhaustive command sequences, signed
@@ -231,11 +231,11 @@ feedback font. The standalone multiplication *is* compared directly with
 the actual upstream `FixedMul` compiled from `m_fixed.c`.
 
 ```sh
-python3 motion_font/friction.py /some/temporary/directory/friction.ttf
-python3 motion_font/friction_feedback.py /some/temporary/directory/feedback.ttf --initial -100000 --ticks 64
-python3 motion_font/test_friction.py
-python3 motion_font/test_friction_feedback.py
-python3 motion_font/measure_friction_feedback.py
+uv run --locked python motion_font/friction.py /some/temporary/directory/friction.ttf
+uv run --locked python motion_font/friction_feedback.py /some/temporary/directory/feedback.ttf --initial -100000 --ticks 64
+uv run --locked python motion_font/test_friction.py
+uv run --locked python motion_font/test_friction_feedback.py
+uv run --locked python motion_font/measure_friction_feedback.py
 ```
 
 The standalone HarfBuzz scan matched both Python integer arithmetic and the
@@ -276,8 +276,8 @@ eight-tick experiment**, not a full DOOM implementation. Build it from the
 local WAD and source and run the actual-engine comparisons:
 
 ```sh
-python3 motion_font/grounded.py /some/temporary/directory/grounded.ttf --ticks 8
-MOTION_ORACLE=oracle/run python3 motion_font/test_grounded.py
+uv run --locked python motion_font/grounded.py /some/temporary/directory/grounded.ttf --ticks 8
+MOTION_ORACLE=oracle/run uv run --locked python motion_font/test_grounded.py
 ```
 
 `^` seeds the E1M1 player-one start followed by up to eight `w`, `s`, `.`,

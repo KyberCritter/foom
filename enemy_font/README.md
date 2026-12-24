@@ -39,13 +39,11 @@ necessarily a Doom tick.
 ## Run
 
 From the repository root on macOS, with `cc`, the local
-`DOOM/linuxdoom-1.10`, `DOOM1.WAD`, and Python packages from
-`font_ticks/requirements.txt`:
+`DOOM/linuxdoom-1.10`, `DOOM1.WAD`, and uv:
 
 ```sh
-python3 -m pip install -r font_ticks/requirements.txt
-python3 enemy_font/build.py /absolute/temporary/path/enemy.ttf
-python3 enemy_font/test.py
+uv run --locked python enemy_font/build.py /absolute/temporary/path/enemy.ttf
+uv run --locked python enemy_font/test.py
 ```
 
 The test builds into a temporary directory, checks the E1M1 actor, and shapes

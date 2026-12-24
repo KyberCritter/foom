@@ -271,7 +271,7 @@ def main(argv: list[str] | None = None) -> int:
         "Then pin the guest host key and run tools/run_probe.sh (which verifies the pin)."
     )
     print(
-        "  .venv/bin/python tools/pin_host_key.py --share \"$VM_DIR/host_share\" "
+        "  uv run --locked python tools/pin_host_key.py --share \"$VM_DIR/host_share\" "
         "--host 192.168.64.2 --known-hosts \"$VM_DIR/known_hosts\""
     )
     return 0

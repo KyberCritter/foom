@@ -184,7 +184,7 @@ This font uses a discrete, WAD-verified 89-cell E1M1 navigation graph with 8
 headings, 3 progression doors, 3 pickups, 5 enemies (2 Zombiemen, 2 Imps, 1
 Shotgun Guy), pistol ammo/cooldown, HP/death, and the E1M1 exit switch, rendered
 via a 32-column COLRv0 + monochrome raycaster and zero-advance overlays. It is not a port of continuous 16.16
-fixed-point DOOM physics or full-resolution wall texturing. See `RESEARCH.md`
+fixed-point DOOM physics or full-resolution wall texturing. See `.agents/docs/RESEARCH.md`
 in the repository for the exact architecture and separate research probes.
 
 Licensing & public-redistribution notice

@@ -5,9 +5,9 @@ read the local WAD and compile the local original DOOM routines at runtime;
 they leave no generated font or WAD-derived table in the source tree.
 
 ```sh
-font_ticks/.venv/bin/python bsp/diagonal_generic.py --coretext
-font_ticks/.venv/bin/python bsp/diagonal_generic.py --census
-font_ticks/.venv/bin/python bsp/hybrid_route.py --coretext
+uv run --locked python bsp/diagonal_generic.py --coretext
+uv run --locked python bsp/diagonal_generic.py --census
+uv run --locked python bsp/hybrid_route.py --coretext
 ```
 
 Omit `--coretext` outside macOS. The generic probe also accepts `--nodes`

@@ -98,18 +98,15 @@ same readable monochrome result.
 
 ## Build
 
-Prerequisites: Python 3.10+, `fonttools`, and `uharfbuzz`; `pillow` enables the
-raster tests. The committed `motion_font/build.py` also needs the repository's
+Install uv before running the build and raster tests. The committed `motion_font/build.py` also needs the repository's
 `DOOM1.WAD` and `DOOM/linuxdoom-1.10/tables.c`. From the repository root:
 
 ```sh
 WORK=$(mktemp -d)
-python3 -m venv "$WORK/venv"
-"$WORK/venv/bin/pip" install fonttools uharfbuzz pillow
 
 # Colour outlines with readable fallback (default), and optional plain build.
-"$WORK/venv/bin/python" motion_display/build_display.py "$WORK/display.ttf"
-"$WORK/venv/bin/python" motion_display/build_display.py "$WORK/display-plain.ttf" --plain
+uv run --locked python motion_display/build_display.py "$WORK/display.ttf"
+uv run --locked python motion_display/build_display.py "$WORK/display-plain.ttf" --plain
 ```
 
 `build_display.py` runs `motion_font/build.py` in a child process into a private
@@ -131,7 +128,7 @@ Generated fonts are intentionally not version-controlled.
 Run the suite with the same interpreter:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 "$WORK/venv/bin/python" motion_display/test_display.py
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python motion_display/test_display.py
 ```
 
 The suite builds everything under `tempfile.TemporaryDirectory` and covers:
@@ -343,14 +340,14 @@ Run the integrated check from the repository root with the same temporary
 environment as above:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 "$WORK/venv/bin/python" \
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python \
   motion_display/check_integrated_textedit.py --out "$WORK/integrated-check"
 ```
 
 For a single prepared RTF:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 "$WORK/venv/bin/python" motion_display/textedit_probe.py \
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python motion_display/textedit_probe.py \
   "$WORK/e1m1-integrated.ttf" --out "$WORK/textedit-one" \
   --ps-name E1M1IntegratedProbe --family "E1M1 Integrated Probe" \
   --line '^w..' --size-pt 512 --background white --name prepared-wdots-512pt
@@ -474,7 +471,7 @@ played.
 ### Manual typing check for the integrated font
 
 1. Build the font to a temporary path with `PYTHONDONTWRITEBYTECODE=1
-   "$WORK/venv/bin/python" view_font/integrated.py "$WORK/e1m1-integrated.ttf"`.
+   uv run --locked python view_font/integrated.py "$WORK/e1m1-integrated.ttf"`.
    Quit TextEdit first, then make the font temporarily available using Font
    Book (or copy it to `~/Library/Fonts/` and relaunch TextEdit).
 2. Open a new TextEdit document, select **E1M1 Integrated Probe / Regular**,

@@ -1,6 +1,6 @@
 # TickTags Prototype
 
-Source-only OpenType experiment for the **“Keep a tag for every tick”** idea in [`PLAN.md`](../PLAN.md) and the Geist Proof notes in [`computational-fonts.md`](../computational-fonts.md).
+Source-only OpenType experiment for the **“Keep a tag for every tick”** idea in the Geist Proof notes in [`computational-fonts.md`](../.agents/docs/computational-fonts.md).
 
 The font gives every input character its own command tag, computes a small **synthetic** state left-to-right through helper glyphs, and exposes:
 
@@ -14,11 +14,11 @@ Original work is MIT licensed; see [`LICENSE`](LICENSE) (Copyright © 2026 Scott
 
 ## Quick start
 
-Requirements: Python 3.10+ (tested with 3.15.3), the pinned packages in [`requirements.txt`](requirements.txt), and macOS with Swift/CoreText for the optional CoreText tests.
+Requirements: uv, and macOS with Swift/CoreText for the optional CoreText tests.
 
 ```sh
 cd font_ticks
-make test          # creates .venv if needed, builds, runs all tests
+make test          # sets up the uv environment, builds, runs all tests
 make build         # builds build/TickTags.ttf
 make probe         # prints the HarfBuzz probe for w..f
 ```
@@ -28,10 +28,8 @@ make probe         # prints the HarfBuzz probe for w..f
 Equivalent direct commands without `make`:
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m tickfont build --output build/TickTags.ttf
-.venv/bin/python -m unittest discover -s tests -t . -v
+uv run --locked python -m tickfont build --output build/TickTags.ttf
+uv run --locked python -m unittest discover -s tests -t . -v
 ```
 
 ## Input alphabet and synthetic state
@@ -112,10 +110,10 @@ Font inventory and table facts (built output):
 ### Build and command-line probe
 
 ```sh
-.venv/bin/python -m tickfont build --output build/TickTags.ttf
-.venv/bin/python -m tickfont probe w..f --font build/TickTags.ttf
-.venv/bin/python -m tickfont probe w..f --font build/TickTags.ttf --json
-.venv/bin/python -m tickfont probe w..f --font build/TickTags.ttf --calt 0 --json
+uv run --locked python -m tickfont build --output build/TickTags.ttf
+uv run --locked python -m tickfont probe w..f --font build/TickTags.ttf
+uv run --locked python -m tickfont probe w..f --font build/TickTags.ttf --json
+uv run --locked python -m tickfont probe w..f --font build/TickTags.ttf --calt 0 --json
 ```
 
 `probe` shapes one LTR `Latn`/`en` run with HarfBuzz at units-per-em scale and prints glyph names, cluster indices, advances, total width, decoded tick count/state, and the width-only decode. `--json` returns the full machine-readable record (`result.glyphs`, `normalized.*`). With `--calt 0`, the raw baseline is returned and no normalized decode is attempted.
@@ -192,16 +190,16 @@ Run all tests:
 ```sh
 make test
 # or
-.venv/bin/python -m unittest discover -s tests -t . -v
+uv run --locked python -m unittest discover -s tests -t . -v
 ```
 
 Individual groups:
 
 ```sh
-.venv/bin/python -m unittest tests.test_model -v
-.venv/bin/python -m unittest tests.test_harfbuzz -v
-.venv/bin/python -m unittest tests.test_coretext -v
-.venv/bin/python -m unittest tests.test_tooling -v
+uv run --locked python -m unittest tests.test_model -v
+uv run --locked python -m unittest tests.test_harfbuzz -v
+uv run --locked python -m unittest tests.test_coretext -v
+uv run --locked python -m unittest tests.test_tooling -v
 ```
 
 Last verified in this workspace (macOS 27.3 arm64, Python 3.15.3, fontTools 4.60.1, uharfbuzz 0.52.0 with HarfBuzz 12.1.0, Apple Swift 6.4.4):
@@ -227,9 +225,9 @@ built build/TickTags.ttf sha256=3b1b6ac1408310317d943109fe269c3d13a895644b2de88f
 Useful direct probes:
 
 ```sh
-.venv/bin/python -m tickfont probe w..f --font build/TickTags.ttf
-.venv/bin/python -m tickfont probe w.f  --font build/TickTags.ttf
-.venv/bin/python -m tickfont probe w..f --font build/TickTags.ttf --calt 0
+uv run --locked python -m tickfont probe w..f --font build/TickTags.ttf
+uv run --locked python -m tickfont probe w.f  --font build/TickTags.ttf
+uv run --locked python -m tickfont probe w..f --font build/TickTags.ttf --calt 0
 ```
 
 Expected `w..f` probe (HarfBuzz):
@@ -282,9 +280,8 @@ For a real editor check, use a fresh document, set the font to “TickTags Proto
 ```text
 font_ticks/
   LICENSE                       MIT, Copyright (c) 2026 Scott Ratchford
-  Makefile                      venv, build, test, probe, clean targets
+  Makefile                      build, test, probe, clean targets
   README.md                     this document
-  requirements.txt              pinned fontTools and uharfbuzz
   .gitignore                    ignores .venv/, build/, caches
   tickfont/
     __init__.py
