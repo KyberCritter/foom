@@ -38,4 +38,4 @@ switch.
 ^ewewqqwwwwwwweweu.f..fwwwwewqwwwweewqqwef..fwwewwwwwwwwufafwfwfwfwwwufwfwfeeu
 ```
 
-FOOM’s original code and documentation use the [MIT License](LICENSE).
+Copyright (c) 2026 Scott Ratchford. Licensed under the [MIT License](LICENSE).
