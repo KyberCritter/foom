@@ -13,7 +13,8 @@ Produces:
      directly on top of the viewport in painter's order:
        - Doors (closed / raising-or-lowering half-open) projected per pose
        - Pickups (Health Bonus, Shells, Medikit) at left/center/right x near/mid/far
-       - Enemies (Zombieman, Imp) in alive/pain/atk/dead x left/center/right x near/mid/far
+       - Enemies (Zombieman, Imp) in alive/wind/pain/atk/dead, projected per pose
+         and horizontally clipped to unoccluded raycast column runs at their depth
        - HUD Ammo bar (0..15 pips) in the right half of y in [0, 128]
        - HUD HP bar (0..12 pips) in the left half of y in [0, 128]
          + foreground DOOM pistol (ready / fire with muzzle flash / cool)
@@ -100,6 +101,7 @@ HORIZ_BINS = ('L', 'C', 'R')
 HORIZ_CENTERS = {'L': 230, 'C': 512, 'R': 794}
 DIST_BINS = ('near', 'mid', 'far')
 ENEMY_SCALES = {'near': 1.00, 'mid': 0.62, 'far': 0.36}
+ENEMY_STATE_KINDS = ('alive', 'wind', 'pain', 'atk', 'dead')
 PICKUP_SCALES = {'near': 1.00, 'mid': 0.65, 'far': 0.40}
 
 # Minimal crisp 5x5 bitmap font for HUD labels and status banners
@@ -234,7 +236,17 @@ class E1M1Raycaster:
         return sec.floor_height, ceil
 
     def _sector_is_dark(self, sec_idx: int) -> bool:
-        return self.wad.sectors[sec_idx].light <= 150
+        return self.wad.sectors[sec_idx].light <= 135
+
+    def _resolve_start_sector(self, ox: float, oy: float, dx: float, dy: float) -> int:
+        """Resolve starting sector slightly forward along the ray to avoid boundary ties."""
+        rlen = math.hypot(dx, dy)
+        if rlen > 0.0:
+            px = ox + 0.05 * (dx / rlen)
+            py = oy + 0.05 * (dy / rlen)
+            if self.wad.is_point_inside_sector(px, py):
+                return self.wad.point_to_sector(px, py)
+        return self.wad.point_to_sector(ox, oy)
 
     def cast_column(
         self, ox: float, oy: float, start_sector: int, dx: float, dy: float
@@ -243,6 +255,7 @@ class E1M1Raycaster:
 
         Returns (quantized_wall_intervals, wall_color_idx, sky_color_idx, hit_dist).
         """
+        start_sector = self._resolve_start_sector(ox, oy, dx, dy)
         floor0, _ = self._sector_heights(start_sector)
         eye = floor0 + 41.0
         sky_idx = C_BLACK if self._sector_is_dark(start_sector) else C_SKY
@@ -321,6 +334,11 @@ class E1M1Raycaster:
         for lo, hi in raw_q:
             if hi <= lo:
                 continue
+            # Snap near-edge upper/lower segments to viewport boundary to prevent slivers
+            if hi >= VIEW_Y1 - WALL_QUANT:
+                hi = VIEW_Y1
+            if lo <= VIEW_Y0 + WALL_QUANT:
+                lo = VIEW_Y0
             if merged and lo <= merged[-1][1]:
                 merged[-1] = (merged[-1][0], max(hi, merged[-1][1]))
             else:
@@ -331,6 +349,11 @@ class E1M1Raycaster:
             wall_idx = C_WALL_SHADE
         else:
             wall_idx = C_WALL_LIT
+
+        # If a dark-sector ray opens onto a bright sector, use sky/ceiling tone so
+        # open-portal ceiling gaps do not look like floating walls against pure black.
+        if sky_idx == C_BLACK and not self._sector_is_dark(hit_sector):
+            sky_idx = C_SKY
 
         return tuple(merged), wall_idx, sky_idx, hit_dist
 
@@ -388,6 +411,10 @@ def _bin_dist(depth: float) -> str:
     return 'far'
 
 
+def _enemy_sprite_kind(eid: str) -> str:
+    return 'zombie' if eid in ('e1', 'e2') else 'imp'
+
+
 # ---------------------------------------------------------------------------
 # Sprite & Overlay Pixel Art Definitions
 # ---------------------------------------------------------------------------
@@ -439,6 +466,20 @@ _ZOMBIE_ALIVE = (
     '  KK  KK  ',
 )
 
+_ZOMBIE_WIND = (
+    '   KKKK   ',
+    '  KWWWWK  ',
+    '  KRRWWK  ',
+    '  KSSSSK  ',
+    ' KGGGGGGK ',
+    'KGGKKKKGGK',
+    'KGGKSSKGYK',
+    ' KGGGGGYWK',
+    '  KGGGGGK ',
+    '  KG  GK  ',
+    '  KK  KK  ',
+)
+
 _ZOMBIE_PAIN = (
     '  KKKK    ',
     ' KWWWWK R ',
@@ -484,6 +525,20 @@ _IMP_ALIVE = (
     'KDDWWWWDDK',
     'KDDKDDKDDK',
     ' KDDDDDDK ',
+    '  KD  DK  ',
+    '  KD  DK  ',
+    '  KK  KK  ',
+)
+
+_IMP_WIND = (
+    ' K K  K K ',
+    ' KDDDDDDK ',
+    ' KDDRRDDK ',
+    '  KDDDDK  ',
+    ' KDDDDDDK ',
+    'KDDWWWWDDK',
+    'KDDKYYKDDK',
+    ' KDDDODDK ',
     '  KD  DK  ',
     '  KD  DK  ',
     '  KK  KK  ',
@@ -540,17 +595,17 @@ _PISTOL_READY = (
 )
 
 _PISTOL_COOL = (
-    '     G   G      ',
-    '       KK       ',
-    '      KSSK      ',
-    '     KSSSSK     ',
-    '     KSGGSK     ',
+    '   SW  WW  WS   ',
+    '  SSW WWW  WSS  ',
+    '   SS  WW  SS   ',
+    '     WOOOO W    ',
+    '     KOYYOK     ',
     '    KSSSSSSK    ',
-    '    KGSGGSGK    ',
-    '    KGGSSGGK    ',
-    '   KGGGGGGGGK   ',
-    '   KGGGGGGGGK   ',
+    '    KSGOGGSK    ',
+    '   KSSSSSSSSK   ',
+    '   KGGSSSSGGK   ',
     '  KGGKKKKKKGGK  ',
+    '  KGGGGGGGGGGK  ',
     '  KGGGGGGGGGGK  ',
 )
 
@@ -629,7 +684,7 @@ class RenderAssets:
         self.pickup_overlays: dict[tuple[str, str, str], str] = {}
         self._build_pickups()
 
-        self.enemy_overlays: dict[tuple[str, str, str, str], str] = {}
+        self.enemy_overlays: dict[tuple[str, str, int, int, int, int, int], str] = {}
         self._build_enemies()
 
         self.weapon_overlays: dict[str, str] = {}
@@ -646,7 +701,9 @@ class RenderAssets:
         self.pose_pickup_vis: dict[str, list[tuple[int, str, str | None]]] = {}
         self._build_pickup_visibility()
 
-        self.pose_enemy_vis: dict[str, dict[str, tuple[str, str, str | None]]] = {}
+        self.pose_enemy_vis: dict[
+            tuple[str, int], dict[str, tuple[tuple[int, int, int, int, int], str | None]]
+        ] = {}
         self._build_enemy_visibility()
 
     def _add_glyph(self, name: str, glyph_obj, advance: int = 0) -> str:
@@ -944,13 +1001,14 @@ class RenderAssets:
                     vis.sort(key=lambda item: item[0])  # nearest first
                     self.pose_pickup_vis[pose_name] = [(b, gname, gate) for _, b, gname, gate in vis]
 
-    # --- Enemy overlays ---
+    # --- Enemy overlays (per-pose exact projection + column-depth clipping) ---
 
     def _build_enemies(self) -> None:
-        specs = {
+        self._enemy_art: dict[str, tuple[dict[str, tuple[str, ...]], dict[str, int], list[int]]] = {
             'zombie': (
                 {
                     'alive': _ZOMBIE_ALIVE,
+                    'wind': _ZOMBIE_WIND,
                     'pain': _ZOMBIE_PAIN,
                     'atk': _ZOMBIE_ATK,
                     'dead': _ZOMBIE_DEAD,
@@ -961,6 +1019,7 @@ class RenderAssets:
             'imp': (
                 {
                     'alive': _IMP_ALIVE,
+                    'wind': _IMP_WIND,
                     'pain': _IMP_PAIN,
                     'atk': _IMP_ATK,
                     'dead': _IMP_DEAD,
@@ -969,25 +1028,46 @@ class RenderAssets:
                 [C_BLACK, C_CRIMSON, C_BROWN, C_WHITE, C_RED, C_ORANGE, C_YELLOW],
             ),
         }
-        for kind, (art_by_state, cmap, order) in specs.items():
-            for st_kind, rows in art_by_state.items():
-                for hb in HORIZ_BINS:
-                    cx = HORIZ_CENTERS[hb]
-                    for db in DIST_BINS:
-                        scale = ENEMY_SCALES[db]
-                        px = max(6, round(24 * scale))
-                        bottom_y = round(HORIZON - 110 * scale)
-                        bottom_y = max(VIEW_Y0 + 12, bottom_y)
-                        cr = _sprite_grid_rects(rows, cmap, cx, bottom_y, px)
-                        name = f'ov_{kind}_{st_kind}_{hb}_{db}'
-                        self._register_overlay(name, cr, order)
-                        self.enemy_overlays[(kind, st_kind, hb, db)] = name
+        # Widest state art grid width per kind, used to bound occlusion column spans.
+        self._enemy_max_w: dict[str, int] = {
+            kind: max(max((len(r) for r in rows), default=0) for rows in art_by_state.values())
+            for kind, (art_by_state, _, _) in self._enemy_art.items()
+        }
+
+    def _get_enemy_overlay(
+        self, kind: str, st_kind: str, sig: tuple[int, int, int, int, int]
+    ) -> str:
+        key = (kind, st_kind, *sig)
+        if key in self.enemy_overlays:
+            return self.enemy_overlays[key]
+        cx, px, bottom_y, vis_lo, vis_hi = sig
+        art_by_state, cmap, order = self._enemy_art[kind]
+        raw_cr = _sprite_grid_rects(art_by_state[st_kind], cmap, cx, bottom_y, px)
+        cr: dict[int, list[Rect]] = {}
+        for col_idx, rects in raw_cr.items():
+            clipped: list[Rect] = []
+            for rx0, ry0, rx1, ry1 in rects:
+                x0 = max(rx0, vis_lo)
+                x1 = min(rx1, vis_hi)
+                if x1 > x0:
+                    clipped.append((x0, ry0, x1, ry1))
+            if clipped:
+                cr[col_idx] = clipped
+        if not cr:
+            self.enemy_overlays[key] = self._blank_name
+            return self._blank_name
+        # px uniquely determines the distance bin (and thus bottom_y), so the
+        # glyph name is unique and deterministic for every signature.
+        name = f'ov_{kind}_{st_kind}_{cx}_{px}_{vis_lo}_{vis_hi}'
+        self._register_overlay(name, cr, order)
+        self.enemy_overlays[key] = name
+        return name
 
     def _build_enemy_visibility(self) -> None:
         for c in self.world.cells:
             for h in range(world_mod.NUM_HEADINGS):
-                pose_name = f'pose_{c.id}_h{h}'
-                ev: dict[str, tuple[str, str, str | None]] = {}
+                dists = self.pose_hit_dists[(c.id, h)]
+                ev: dict[str, tuple[tuple[int, int, int, int, int], str | None]] = {}
                 for e in self.world.enemies:
                     los_gate = self.world.enemy_los[e.id].get(c.id)
                     if los_gate is None:
@@ -998,12 +1078,64 @@ class RenderAssets:
                     x_px = _project_point_x(depth, lat)
                     if x_px < 20 or x_px > VIEW_W - 20:
                         continue
-                    hb = _bin_horiz(x_px)
-                    db = _bin_dist(depth)
+                    cx = max(20, min(VIEW_W - 20, round(x_px / 4) * 4))
+                    kind = _enemy_sprite_kind(e.id)
+                    scale = ENEMY_SCALES[_bin_dist(depth)]
+                    px = max(6, round(24 * scale))
+                    bottom_y = max(VIEW_Y0 + 12, round(HORIZON - 110 * scale))
+
+                    # Unclipped horizontal span [x0, x1) of the widest state sprite.
+                    sprite_w = self._enemy_max_w[kind] * px
+                    x0 = cx - sprite_w // 2
+                    x1 = x0 + sprite_w
+                    col_lo = max(0, x0 // COL_W)
+                    col_hi = min(NUM_COLS - 1, (x1 - 1) // COL_W)
+                    if col_lo > col_hi:
+                        continue
+
+                    # Contiguous column runs that reach at least this enemy's depth.
+                    runs: list[tuple[int, int]] = []
+                    ci = 0
+                    while ci < NUM_COLS:
+                        if dists[ci] >= depth - 1.0:
+                            run_lo = ci
+                            while ci + 1 < NUM_COLS and dists[ci + 1] >= depth - 1.0:
+                                ci += 1
+                            runs.append((run_lo, ci))
+                        ci += 1
+
+                    span_runs = [r for r in runs if r[1] >= col_lo and r[0] <= col_hi]
+                    if not span_runs:
+                        # Fully hidden behind a closer wall in this pose.
+                        continue
+
+                    # Prefer the unoccluded run containing cx; else the closest one.
+                    chosen: tuple[int, int] | None = None
+                    for r in span_runs:
+                        if r[0] * COL_W <= cx < (r[1] + 1) * COL_W:
+                            chosen = r
+                            break
+                    if chosen is None:
+                        def _run_dist(r: tuple[int, int]) -> int:
+                            lo_px = r[0] * COL_W
+                            hi_px = (r[1] + 1) * COL_W
+                            if cx < lo_px:
+                                return lo_px - cx
+                            if cx >= hi_px:
+                                return cx - hi_px + 1
+                            return 0
+
+                        chosen = min(span_runs, key=lambda r: (_run_dist(r), r[0]))
+                    # Maximal contiguous unoccluded pixel interval for this sprite.
+                    vis_lo = max(0, chosen[0] * COL_W)
+                    vis_hi = min(VIEW_W, (chosen[1] + 1) * COL_W)
+                    sig = (cx, px, bottom_y, vis_lo, vis_hi)
                     gate = None if los_gate == 'always' else los_gate
-                    ev[e.id] = (hb, db, gate)
+                    ev[e.id] = (sig, gate)
+                    for st_kind in ENEMY_STATE_KINDS:
+                        self._get_enemy_overlay(kind, st_kind, sig)
                 if ev:
-                    self.pose_enemy_vis[pose_name] = ev
+                    self.pose_enemy_vis[(c.id, h)] = ev
 
     # --- HUD Ammo Bar (right half of y in [0, 128]) ---
 
@@ -1079,7 +1211,7 @@ class RenderAssets:
                 p_rows = pistol_art[phase]
                 p_bottom = VIEW_Y0
                 p_cr = _sprite_grid_rects(p_rows, _SPRITE_CMAP, VIEW_W // 2, p_bottom, p_px)
-                fb = list(hp_frame) + list(hp_label) + list(p_cr.get(C_BLACK, [])) + list(p_cr.get(C_YELLOW, []))
+                fb = list(hp_frame) + list(hp_label) + [r for rs in p_cr.values() for r in rs]
                 ov_name = f'ov_hp_{hp_val}_{phase}'
                 self._register_overlay_layers(
                     ov_name,

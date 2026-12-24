@@ -17,6 +17,7 @@ Tests:
 from __future__ import annotations
 
 from collections import deque
+import copy
 import json
 from pathlib import Path
 import random
@@ -310,10 +311,10 @@ def main() -> None:
         assert st_dead[6] == st_before_frozen[6], 'DEAD player fired weapon!'
 
         # 6. Ammo exhaustion prevents firing; Shells #43 (pk1) restores ammo
-        drain = 'f..' * 8 + 'f'
+        drain = 'f..' * world_mod.START_AMMO + 'f'
         scenarios['ammo_exhaustion'] = drain
         st_empty = w.run(drain)
-        assert st_empty[6] == 'w_ready_0', f'Expected w_ready_0 after 9 f, got {st_empty[6]}'
+        assert st_empty[6] == 'w_ready_0', f'Expected w_ready_0 after {world_mod.START_AMMO + 1} f, got {st_empty[6]}'
         # Navigate after emptying ammo to c52 (Shells #43) and fire!
         nav_pk1, _ = _nav_cmds(w, w.spawn_cell, world_mod.START_HEADING, 'c20', allow_doors=False)
         st_tmp = w.run(drain)
@@ -325,6 +326,20 @@ def main() -> None:
         scenarios['ammo_refill_and_fire'] = refill_cmds
         st_ref = w.run(refill_cmds)
         assert st_ref[6] == 'w_fire_7', f'Expected w_fire_7 after Shells refill + f, got {st_ref[6]}'
+
+        # 6b. Rapid refire during cool phase (cool + f -> fire!)
+        scenarios['rapid_refire_cool'] = 'fff'
+        st_rf1 = w.run('f')
+        st_rf2 = w.run('ff')
+        st_rf3 = w.run('fff')
+        assert st_rf1[6] == f'w_fire_{world_mod.START_AMMO - 1}', f'Expected fire after f, got {st_rf1[6]}'
+        assert st_rf2[6] == f'w_cool_{world_mod.START_AMMO - 1}', f'Expected cool after ff, got {st_rf2[6]}'
+        assert st_rf3[6] == f'w_fire_{world_mod.START_AMMO - 2}', f'Expected refire after fff, got {st_rf3[6]}'
+
+        # 6c. Intuitive Hangar walk from spawn (c00) to Door 1 (c20)
+        hangar_walk = 'wwwwweewwqqwwwew'
+        scenarios['hangar_walk_to_d1'] = hangar_walk
+        assert w.run(hangar_walk)[0] == 'c20', f'Expected c20 after {hangar_walk}, got {w.run(hangar_walk)}'
 
         # 7. Pickups cannot be collected twice
         nav_pk0, h_pk0 = _nav_cmds(w, w.spawn_cell, world_mod.START_HEADING, 'c07', allow_doors=False)
@@ -349,7 +364,57 @@ def main() -> None:
         assert w.run(s_e3_hit1)[9] == 'e3_2_pain', f'Expected e3_2_pain, got {w.run(s_e3_hit1)[9]}'
         s_e3_after = s_e3_hit1 + '.'
         scenarios['enemy_pain_recover'] = s_e3_after
-        assert w.run(s_e3_after)[9] == 'e3_2_0', f'Expected e3_2_0 after pain, got {w.run(s_e3_after)[9]}'
+        st_pain_recover = w.run(s_e3_after)
+        assert st_pain_recover[9] == 'e3_2_wind', f'Expected e3_2_wind after pain in view, got {st_pain_recover[9]}'
+
+        # 8b. DOOM enemy AI semantics: front-arc wake, alert persistence, pain->wind
+        wake_path = nav_d1 + turn_d1 + 'u.w' + _nav_cmds(w, 'c21', 0, 'c33', allow_doors=False)[0]
+        assert w.run(wake_path[:-1])[8] == 'e2_2_idle', 'e2 woke before entering front arc'
+        st_wake = w.run(wake_path)
+        assert st_wake[8] == 'e2_2_wake', f'Expected e2_2_wake on entering front arc, got {st_wake[8]}'
+        scenarios['e2_idle_to_wake'] = wake_path
+        scenarios['e2_alert_out_of_view'] = wake_path + 's'
+        assert w.run(wake_path + 's')[8] == 'e2_2_ch1', (
+            f'Alert e2 must persist at ch1 out of view, got {w.run(wake_path + "s")[8]}'
+        )
+
+        # Crafted world.step checks for exact cells/states (also compiled & shaped below).
+        def _crafted(overrides: dict[int, str]) -> tuple[str, ...]:
+            st = list(w.initial_state)
+            for idx, val in overrides.items():
+                st[idx] = val
+            return tuple(st)
+
+        st_behind = _crafted({0: 'c39', 1: 'h2'})
+        assert w.step(st_behind, '.')[8] == 'e2_2_idle', 'Idle e2 must stay idle when player is behind it'
+        st_front = _crafted({0: 'c29', 1: 'h2'})
+        assert w.step(st_front, '.')[8] == 'e2_2_wake', 'Idle e2 must wake on front-arc cell c29'
+        st_pain_alert = _crafted({0: 'c52', 1: 'h6', 3: 'd2_open_0', 8: 'e2_2_ch1', 9: 'e3_2_pain'})
+        st_pa_next = w.step(st_pain_alert, '.')
+        assert st_pa_next[8] == 'e2_2_ch1', f'Alert e2 reverted out of view: {st_pa_next[8]}'
+        assert st_pa_next[9] == 'e3_2_wind', f'Pain Imp must wind up in view, got {st_pa_next[9]}'
+
+        # Same enemy AI semantics in the compiled GSUB font (crafted initial states).
+        for tag, init_st, checks in (
+            ('behind_idle', st_behind, {8: 'e2_2_idle'}),
+            ('front_wake', st_front, {8: 'e2_2_wake'}),
+            ('pain_wind_alert', st_pain_alert, {8: 'e2_2_ch1', 9: 'e3_2_wind'}),
+        ):
+            w_ai = copy.copy(w)
+            w_ai.initial_state = init_st
+            ai_ttf = td_path / f'e1m1_ai_{tag}.ttf'
+            sim_build.build_sim_font(ai_ttf, world=w_ai, hide_mode='blank')
+            ai_hb, ai_order, _ = build_hb_font(ai_ttf)
+            ai_names, _ = shape_hb(ai_hb, ai_order, '^.')
+            exp_state = list(w.step(init_st, '.'))
+            assert ai_names[-12:] == exp_state, (
+                f'AI font mismatch for {tag}: {ai_names[-12:]} != {exp_state}'
+            )
+            for idx, want in checks.items():
+                assert ai_names[-12:][idx] == want, (
+                    f'AI font {tag}: expected state[{idx}]={want}, got {ai_names[-12:][idx]}'
+                )
+        print('  PASS: DOOM enemy AI semantics verified in world.step, crafted sim fonts, and scenarios.')
 
         # 9. Win freeze (cell, heading, pickups, weapon, enemies, HP freeze; open door finishes closing)
         scenarios['win_freeze'] = full_cmds + 'wsadqeuf.'
@@ -384,6 +449,25 @@ def main() -> None:
                 f'  len exp={len(exp)} ct={len(ct_names)}'
             )
         print(f'  PASS: All {len(scenarios)} scenarios matched 100% glyph-for-glyph in Python, HarfBuzz, and CoreText!')
+
+        # Alias input tests: uppercase commands, Space -> '.', ellipsis '…' -> '...'
+        alias_cases = [
+            ('uppercase_walk', '^EWEWQQW', '^ewewqqw'),
+            ('uppercase_combat', '^U.F..F', '^u.f..f'),
+            ('space_idle', '^w  f', '^w..f'),
+            ('ellipsis_idle', '^w…f', '^w...f'),
+            ('ellipsis_door_close', '^' + nav_d1 + turn_d1 + 'u' + ('…' * 9) + 'w', '^' + nav_d1 + turn_d1 + 'u' + ('.' * 27) + 'w'),
+        ]
+        alias_texts = [t for _, t, _ in alias_cases]
+        alias_refs = [r for _, _, r in alias_cases]
+        ct_alias = run_coretext(ct_bin, ttf_path, alias_texts, repeats=1)
+        for (lbl, txt, ref), ct_r in zip(alias_cases, ct_alias):
+            hb_a, _ = shape_hb(hb_font, glyph_order, txt)
+            hb_r, _ = shape_hb(hb_font, glyph_order, ref)
+            ct_a = [glyph_order[g] for g in ct_r['ids']]
+            assert hb_a == hb_r, f'HB alias mismatch on {lbl}: {txt} vs {ref}'
+            assert ct_a == hb_r, f'CT alias mismatch on {lbl}: {txt} vs {ref}'
+        print(f'  PASS: All {len(alias_cases)} alias tests (uppercase, Space, U+2026 ellipsis) matched HB & CoreText!')
 
         # Fresh-buffer replay check
         hb_a, _ = shape_hb(hb_font, glyph_order, '^' + full_cmds)

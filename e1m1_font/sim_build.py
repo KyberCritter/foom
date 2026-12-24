@@ -159,6 +159,7 @@ def build_sim_font(
     glyph_order = (
         ['.notdef', 'blank', 'seed']
         + list(CMD_GLYPHS.values())
+        + ['cmd_ellipsis']
         + all_raw
         + all_states
     )
@@ -178,9 +179,11 @@ def build_sim_font(
             glyphs[g] = blank_glyph
             metrics[g] = (0, 0)
 
-    cmap = {ord('^'): 'seed'}
+    cmap = {ord('^'): 'seed', ord(' '): 'cmd_dot', 0x2026: 'cmd_ellipsis'}
     for ch, gname in CMD_GLYPHS.items():
         cmap[ord(ch)] = gname
+        if ch.isalpha():
+            cmap[ord(ch.upper())] = gname
 
     fb = FontBuilder(1000, isTTF=True)
     fb.setupGlyphOrder(glyph_order)
@@ -221,6 +224,8 @@ def build_sim_font(
             raw_enemies['e4'],
             raw_hp,
         ]
+    dot_raw_slots = expand_map[CMD_GLYPHS['.']]
+    expand_map['cmd_ellipsis'] = dot_raw_slots * 3
     expand_idx = len(lookups)
     lookups.append(_make_multiple_subst_lookup(expand_map))
 
@@ -404,7 +409,11 @@ def build_sim_font(
             add_rule([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_cool_{ammo_ref}')
             add_rule([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_cool_{ammo}')
         elif phase == 'cool':
+            if ammo_ref > 0:
+                add_rule([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [pk_just_ammo], [raw_wpn['f']], f'w_fire_{ammo_ref - 1}')
             add_rule([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_ready_{ammo_ref}')
+            if ammo > 0:
+                add_rule([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [all_pk], [raw_wpn['f']], f'w_fire_{ammo - 1}')
             add_rule([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_ready_{ammo}')
 
     # --- Slots 7, 8, 9, 10: E1_t, E2_t, E3_t, E4_t ---
@@ -413,6 +422,14 @@ def build_sim_font(
     # E3: [E3, E4, HP, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t, W_t, E1_t, E2_t]
     # E4: [E4, HP, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t, W_t, E1_t, E2_t, E3_t]
     enemy_ids = ('e1', 'e2', 'e3', 'e4')
+
+    def gate_door_classes(gate: str) -> tuple[list[str], list[str], list[str]]:
+        return (
+            door_open['d1'] if gate == 'd1' else all_d1,
+            door_open['d2'] if gate == 'd2' else all_d2,
+            door_open['d3'] if gate == 'd3' else all_d3,
+        )
+
     for e_pos, eid in enumerate(enemy_ids):
         before_hp = [all_enemy_lists[enemy_ids[j]] for j in range(e_pos + 1, 4)]
         after_w = [all_enemy_lists[enemy_ids[j]] for j in range(e_pos)]
@@ -438,6 +455,14 @@ def build_sim_font(
             elif gate is not None:
                 vis_by_door.setdefault(gate, []).append(cid)
 
+        front_always: list[str] = []
+        front_by_door: dict[str, list[str]] = {}
+        for cid, gate in w.enemy_front_los[eid].items():
+            if gate == 'always':
+                front_always.append(cid)
+            elif gate is not None:
+                front_by_door.setdefault(gate, []).append(cid)
+
         aim_groups: dict[tuple[str, int], list[str]] = {}
         for cid, hs in w.enemy_aim_headings[eid].items():
             gate = w.enemy_los[eid].get(cid)
@@ -458,29 +483,42 @@ def build_sim_font(
             ehp = int(ehp_s)
             dmg_target = f'{eid}_dead' if ehp == 1 else f'{eid}_{ehp - 1}_pain'
             adv_target = f'{eid}_{ehp}_{world_mod.NEXT_CD[cd]}'
-            rst_target = f'{eid}_{ehp}_0'
+            wake_target = f'{eid}_{ehp}_wake'
+            rst_target = f'{eid}_{ehp}_ch1'
 
             # Win freeze
             add_rule(e_bt(est, cell_c=['c_win']), e_raw, est)
 
-            # Hit rules (grouped by (gate, heading))
+            # Hit rules (grouped by (gate, heading)); interrupt ANY state
             for (gate, h_i), cids in sorted_aim:
-                d1_c = door_open['d1'] if gate == 'd1' else all_d1
-                d2_c = door_open['d2'] if gate == 'd2' else all_d2
-                d3_c = door_open['d3'] if gate == 'd3' else all_d3
+                d1_c, d2_c, d3_c = gate_door_classes(gate)
                 add_rule(e_bt(est, cell_c=cids, h_c=[f'h{h_i}'], d1_c=d1_c, d2_c=d2_c, d3_c=d3_c, w_c=wpn_fire), e_raw, dmg_target)
 
-            # In-view rules (advance attack cooldown even during '.' idle ticks)
-            if vis_always:
-                add_rule(e_bt(est, cell_c=vis_always), e_raw, adv_target)
-            for gate, cids in sorted(vis_by_door.items()):
-                d1_c = door_open['d1'] if gate == 'd1' else all_d1
-                d2_c = door_open['d2'] if gate == 'd2' else all_d2
-                d3_c = door_open['d3'] if gate == 'd3' else all_d3
-                add_rule(e_bt(est, cell_c=cids, d1_c=d1_c, d2_c=d2_c, d3_c=d3_c), e_raw, adv_target)
-
-            # Out of view: reset cooldown
-            add_rule(e_bt(est), e_raw, rst_target)
+            if cd == 'idle':
+                # Front-arc wake (P_LookForPlayers(actor, false))
+                if front_always:
+                    add_rule(e_bt(est, cell_c=front_always), e_raw, wake_target)
+                for gate, cids in sorted(front_by_door.items()):
+                    d1_c, d2_c, d3_c = gate_door_classes(gate)
+                    add_rule(e_bt(est, cell_c=cids, d1_c=d1_c, d2_c=d2_c, d3_c=d3_c), e_raw, wake_target)
+                # Gunfire sound alert (P_NoiseAlert) for non-ambush enemies
+                if not w.enemy_by_id[eid].ambush:
+                    if vis_always:
+                        add_rule(e_bt(est, cell_c=vis_always, w_c=wpn_fire), e_raw, wake_target)
+                    for gate, cids in sorted(vis_by_door.items()):
+                        d1_c, d2_c, d3_c = gate_door_classes(gate)
+                        add_rule(e_bt(est, cell_c=cids, d1_c=d1_c, d2_c=d2_c, d3_c=d3_c, w_c=wpn_fire), e_raw, wake_target)
+                # Fallback: stay idle
+                add_rule(e_bt(est), e_raw, est)
+            else:
+                # Alert + in view: advance DOOM AI state
+                if vis_always:
+                    add_rule(e_bt(est, cell_c=vis_always), e_raw, adv_target)
+                for gate, cids in sorted(vis_by_door.items()):
+                    d1_c, d2_c, d3_c = gate_door_classes(gate)
+                    add_rule(e_bt(est, cell_c=cids, d1_c=d1_c, d2_c=d2_c, d3_c=d3_c), e_raw, adv_target)
+                # Alert + out of view: stay alert (re-enter ch1), never revert to idle
+                add_rule(e_bt(est), e_raw, rst_target)
 
     # --- Slot 11: HP_t ---
     # BT (12): [HP, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t, W_t, E1_t, E2_t, E3_t, E4_t]

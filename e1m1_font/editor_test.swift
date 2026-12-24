@@ -431,24 +431,24 @@ guard liveTV.string == "^" + config.fullCmds else {
 }
 snapshots.append(snapshot(liveTV, label: "retype_win", outDir: outDir, dumpPng: config.dumpPngs))
 
-// 3. Backspace rollback from t=23 (fire_flash) -> t=22 (door1_open) -> t=20 (door1_closed)
+// 3. Backspace rollback from t=19 (fire_flash) -> t=18 (door1_open) -> t=16 (door1_closed)
 let (bsWin, bsTV) = makeOffscreenTextView(font: nsFont)
 _ = bsWin
-let prefix23 = String(fullChars.prefix(23))
+let prefix19 = String(fullChars.prefix(19))
 typeChar(bsTV, "^")
-typeString(bsTV, prefix23)
+typeString(bsTV, prefix19)
 snapshots.append(snapshot(bsTV, label: "bs_t23_fire_flash", outDir: outDir, dumpPng: config.dumpPngs))
 
-bsTV.deleteBackward(nil) // -> t=22
-guard bsTV.string == "^" + String(fullChars.prefix(22)) else {
-    fail("Backspace t=23 -> t=22 string mismatch")
+bsTV.deleteBackward(nil) // -> t=18
+guard bsTV.string == "^" + String(fullChars.prefix(18)) else {
+    fail("Backspace t=19 -> t=18 string mismatch")
 }
 snapshots.append(snapshot(bsTV, label: "bs_t22_door1_open", outDir: outDir, dumpPng: config.dumpPngs))
 
-bsTV.deleteBackward(nil) // -> t=21
-bsTV.deleteBackward(nil) // -> t=20
-guard bsTV.string == "^" + String(fullChars.prefix(20)) else {
-    fail("Backspace t=22 -> t=20 string mismatch")
+bsTV.deleteBackward(nil) // -> t=17
+bsTV.deleteBackward(nil) // -> t=16
+guard bsTV.string == "^" + String(fullChars.prefix(16)) else {
+    fail("Backspace t=18 -> t=16 string mismatch")
 }
 snapshots.append(snapshot(bsTV, label: "bs_t20_door1_closed", outDir: outDir, dumpPng: config.dumpPngs))
 

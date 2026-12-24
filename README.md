@@ -80,7 +80,7 @@ Paste this string after installing the font to clear all 3 progression doors,
 collect all 3 pickups, kill all 4 enemies, and activate the exit switch:
 
 ```text
-^ewewqqwqwweewwqwweweu.f..fwwwwewqwwwwwef..fwwwewwwwwwwu.f..f..fwwweewqqqwewu.f..f..fwweeu
+^ewewqqwwwwwwweweu.f..fwwwwewqwwwwwef..fwwwewwwwwwwu.f..f..fwwweewqqqwewu.f..f..fwweeu
 ```
 
 ## Architecture

@@ -296,7 +296,66 @@ def main() -> None:
     w = world_mod.E1M1World()
     full_cmds, events = test_sim.find_full_playthrough(w)
     death_cmds = _find_death_cmds(w)
-    assert len(full_cmds) == 89, f'Expected 89-tick playthrough, got {len(full_cmds)}'
+    assert len(full_cmds) == 85, f'Expected 85-tick playthrough, got {len(full_cmds)}'
+
+    # Regression check (Bug 1): every pose (cell x 8 headings) has 32/32 non-empty columns
+    # and no waypoint is within 4 units of any linedef.
+    import wad as wad_mod
+    rc = render_mod.E1M1Raycaster(w.wad)
+    empty_poses = []
+    for c in w.cells:
+        md = min(wad_mod._point_to_seg_dist(c.x, c.y, *w.wad.linedef_coords(ld)) for ld in w.wad.linedefs)
+        assert md >= 4.0, f'Waypoint {c.id} ({c.x}, {c.y}) is too close to linedef: {md:.2f}'
+        for h in range(world_mod.NUM_HEADINGS):
+            cols, _ = rc.cast_pose(c.x, c.y, h)
+            if any(not col[0] for col in cols):
+                empty_poses.append((c.id, h))
+    assert not empty_poses, f'Empty wall columns found in poses: {empty_poses[:10]}'
+    print(f'  PASS: All {len(w.cells) * world_mod.NUM_HEADINGS} poses have 32/32 non-empty wall columns and >= 4u linedef clearance.')
+
+    # Regression check: enemy overlay ink must never spill into a raycast column
+    # that is closer than the enemy's depth (per-column depth clipping).
+    assets = render_mod.RenderAssets(w)
+    _layer_rects: dict[str, list[tuple[int, int, int, int]]] = {}
+
+    def _ink_rects(glyph_name: str) -> list[tuple[int, int, int, int]]:
+        coords = getattr(assets.glyf[glyph_name], 'coordinates', ())
+        rects = []
+        for i in range(0, len(coords), 4):
+            pts = coords[i:i + 4]
+            xs = [p[0] + render_mod.VIEW_W for p in pts]
+            ys = [p[1] for p in pts]
+            rects.append((min(xs), min(ys), max(xs), max(ys)))
+        return rects
+
+    checked_occurrences = 0
+    for (cid, h), ev_map in sorted(assets.pose_enemy_vis.items()):
+        dists = assets.pose_hit_dists[(cid, h)]
+        cell = w.cell_by_id[cid]
+        for eid, (sig, _gate) in ev_map.items():
+            e = w.enemy_by_id[eid]
+            depth, _lat = render_mod._world_to_camera(cell.x, cell.y, h, e.x, e.y)
+            kind = build_mod._enemy_sprite_kind(eid)
+            for vis_kind in ('alive', 'wind', 'pain', 'atk', 'dead'):
+                gname = assets.enemy_overlays[(kind, vis_kind, *sig)]
+                if gname == 'blank':
+                    continue
+                checked_occurrences += 1
+                for layer_name, _color in assets.colr.get(gname, []):
+                    if layer_name not in _layer_rects:
+                        _layer_rects[layer_name] = _ink_rects(layer_name)
+                    for x0, _y0, x1, _y1 in _layer_rects[layer_name]:
+                        col_lo = max(0, int(x0 // render_mod.COL_W))
+                        col_hi = min(render_mod.NUM_COLS - 1, int((x1 - 1) // render_mod.COL_W))
+                        for col in range(col_lo, col_hi + 1):
+                            assert dists[col] >= depth - 1.0, (
+                                f'Enemy overlay {gname} at pose {(cid, h)} ({eid}) inks column {col} '
+                                f'(hit_dist={dists[col]:.1f} < depth={depth:.1f} - 1.0)'
+                            )
+    print(
+        f'  PASS: {checked_occurrences} enemy overlay occurrences across {len(assets.pose_enemy_vis)} poses '
+        f'respect per-column depth clipping.'
+    )
 
     with tempfile.TemporaryDirectory(prefix='foom-e1m1-font-') as td:
         td_path = Path(td)
@@ -330,7 +389,24 @@ def main() -> None:
         assert not (dead_g.xMin == -1024 and dead_g.xMax == 0 and dead_g.yMax == 640), (
             'Death tint leaked into monochrome fallback glyf!'
         )
-        print(f'  PASS: COLRv0 + CPAL + GSUB(liga) + monochrome fallback verified ({len(col_glyphs)} unique columns).')
+        # Bug 4: verify every ov_hp_{v}_{phase} fallback outline covers HP bar + pistol bounds
+        for v in range(1, world_mod.MAX_HP + 1):
+            for phase in ('ready', 'fire', 'cool'):
+                ov_g = glyf[f'ov_hp_{v}_{phase}']
+                assert ov_g.numberOfContours > 0, f'Empty fallback contour on ov_hp_{v}_{phase}'
+                assert ov_g.xMin <= -1000 and ov_g.yMin <= 32, f'ov_hp_{v}_{phase} missing HP bar bounds'
+        # Bug 4: audit ResolveHP covers 100% of poses for every alive HP state and phase
+        liga_indices = tt['GSUB'].table.FeatureList.FeatureRecord[0].Feature.LookupListIndex
+        resolve_hp_lk = tt['GSUB'].table.LookupList.Lookup[liga_indices[8]]
+        all_pose_names = {f'pose_{c.id}_h{h}' for c in w.cells for h in range(world_mod.NUM_HEADINGS)}
+        covered_poses = set()
+        for st_sub in resolve_hp_lk.SubTable:
+            inner = getattr(st_sub, 'ExtSubTable', st_sub)
+            if len(inner.BacktrackCoverage) == 10:
+                covered_poses.update(inner.BacktrackCoverage[-1].glyphs)
+        missing_poses = all_pose_names - covered_poses
+        assert not missing_poses, f'ResolveHP missing poses: {sorted(missing_poses)[:10]}'
+        print(f'  PASS: COLRv0 + CPAL + GSUB(liga) + monochrome fallback + ResolveHP 100% pose coverage verified ({len(col_glyphs)} unique columns).')
 
         # Compile Swift CoreText harness
         swift_src = td_path / 'ct_verify.swift'
@@ -341,7 +417,7 @@ def main() -> None:
         # Build HarfBuzz font
         hb_font = hb.Font(hb.Face(hb.Blob(ttf_a.read_bytes())))
 
-        # 2. Define key milestones across the full 89-tick playthrough + death
+        # 2. Define key milestones across the full 85-tick playthrough + death
         milestones: list[tuple[str, str]] = [
             ('spawn', ''),
             ('w1', 'w'),
@@ -349,18 +425,18 @@ def main() -> None:
             ('w2', 'ww'),
             ('t03_pre_pk0', full_cmds[:3]),      # facing Health Bonus pk0 uncollected
             ('t04_got_pk0', full_cmds[:4]),      # collected pk0!
-            ('t20_d1_closed', full_cmds[:20]),   # facing closed Door 1
-            ('t21_d1_opening', full_cmds[:21]),  # pressing u -> Door 1 raising (o1)
-            ('t22_d1_open', full_cmds[:22]),     # open Door 1 -> see E1 alive in next room!
-            ('t23_fire_flash', full_cmds[:23]),  # pistol fire + muzzle flash + E1 pain
-            ('t24_cool', full_cmds[:24]),        # pistol cool
-            ('t26_e1_dead', full_cmds[:26]),     # E1 killed (dead corpse)
-            ('t43_zigzag', full_cmds[:43]),      # Zigzag room, E2 killed
-            ('t53_pre_pk1', full_cmds[:53]),     # facing Shells pk1 uncollected
-            ('t54_got_pk1', full_cmds[:54]),     # collected Shells pk1 + ammo refill
-            ('t64_dark', full_cmds[:64]),        # Dark room
-            ('t85_exit_room', full_cmds[:85]),   # Exit room
-            ('t89_win', full_cmds),              # Victory (c_win)
+            ('t16_d1_closed', full_cmds[:16]),   # facing closed Door 1
+            ('t17_d1_opening', full_cmds[:17]),  # pressing u -> Door 1 raising (o1)
+            ('t18_d1_open', full_cmds[:18]),     # open Door 1 -> see E1 alive in next room!
+            ('t19_fire_flash', full_cmds[:19]),  # pistol fire + muzzle flash + E1 pain
+            ('t20_cool', full_cmds[:20]),        # pistol cool
+            ('t22_e1_dead', full_cmds[:22]),     # E1 killed (dead corpse)
+            ('t39_zigzag', full_cmds[:39]),      # Zigzag room, E2 killed
+            ('t49_pre_pk1', full_cmds[:49]),     # facing Shells pk1 uncollected
+            ('t50_got_pk1', full_cmds[:50]),     # collected Shells pk1 + ammo refill
+            ('t60_dark', full_cmds[:60]),        # Dark room
+            ('t81_exit_room', full_cmds[:81]),   # Exit room
+            ('t85_win', full_cmds),              # Victory (c_win)
             ('death_hp0', death_cmds),           # Player death (hp_0)
         ]
 
@@ -444,19 +520,19 @@ def main() -> None:
         print(f'  {"w1":16s} vs {"w1_idle2":16s}: {d_idle:7d} differing px  (discrete cell model: no momentum drift on ..)')
         assert d_idle == 0, f'Expected identical discrete cell pose for ^w vs ^w.., got {d_idle} diff px'
 
-        check_diff('t20_d1_closed', 't21_d1_opening', 'Door 1 closed -> raising half-open', region=(0, 128, 1024, 640))
-        check_diff('t20_d1_closed', 't22_d1_open', 'Door 1 closed -> open (next room + E1)', region=(0, 128, 1024, 640))
-        check_diff('t22_d1_open', 't23_fire_flash', 'Pistol ready -> fire muzzle flash + E1 pain', region=(300, 128, 724, 420))
-        check_diff('t23_fire_flash', 't24_cool', 'Pistol fire -> cool recoil recovery', region=(300, 128, 724, 420))
-        check_diff('t22_d1_open', 't26_e1_dead', 'E1 alive -> dead corpse', region=(0, 128, 1024, 640))
+        check_diff('t16_d1_closed', 't17_d1_opening', 'Door 1 closed -> raising half-open', region=(0, 128, 1024, 640))
+        check_diff('t16_d1_closed', 't18_d1_open', 'Door 1 closed -> open (next room + E1)', region=(0, 128, 1024, 640))
+        check_diff('t18_d1_open', 't19_fire_flash', 'Pistol ready -> fire muzzle flash + E1 pain', region=(300, 128, 724, 420))
+        check_diff('t19_fire_flash', 't20_cool', 'Pistol fire -> cool recoil recovery', region=(300, 128, 724, 420))
+        check_diff('t18_d1_open', 't22_e1_dead', 'E1 alive -> dead corpse', region=(0, 128, 1024, 640))
         check_diff('t03_pre_pk0', 't04_got_pk0', 'Health Bonus pk0 uncollected -> collected', region=(0, 128, 1024, 640))
-        check_diff('t53_pre_pk1', 't54_got_pk1', 'Shells pk1 uncollected -> collected + HUD ammo', region=(0, 0, 1024, 640))
-        check_diff('t85_exit_room', 't89_win', 'Exit room -> E1M1 CLEARED banner', region=(0, 128, 1024, 640))
-        check_diff('t22_d1_open', 'death_hp0', 'Alive -> DEAD banner', region=(0, 128, 1024, 640))
+        check_diff('t49_pre_pk1', 't50_got_pk1', 'Shells pk1 uncollected -> collected + HUD ammo', region=(0, 0, 1024, 640))
+        check_diff('t81_exit_room', 't85_win', 'Exit room -> E1M1 CLEARED banner', region=(0, 128, 1024, 640))
+        check_diff('t18_d1_open', 'death_hp0', 'Alive -> DEAD banner', region=(0, 128, 1024, 640))
 
         # Verify Death banner is distinctly RED and Victory banner is distinctly GREEN
         dead_rgb = _avg_rgb(raw_by_label['death_hp0'], bm_w, bm_h, (200, 260, 824, 500))
-        win_rgb = _avg_rgb(raw_by_label['t89_win'], bm_w, bm_h, (100, 260, 924, 500))
+        win_rgb = _avg_rgb(raw_by_label['t85_win'], bm_w, bm_h, (100, 260, 924, 500))
         assert dead_rgb[0] > dead_rgb[1] * 1.5 and dead_rgb[0] > dead_rgb[2] * 1.5, f'DEAD banner not red: {dead_rgb}'
         assert win_rgb[1] > win_rgb[0] * 1.3 and win_rgb[1] > win_rgb[2] * 1.3, f'WIN banner not green: {win_rgb}'
         print(f'  PASS: Status banner tints verified (DEAD avg RGB={tuple(round(c,1) for c in dead_rgb)}, WIN avg RGB={tuple(round(c,1) for c in win_rgb)}).')

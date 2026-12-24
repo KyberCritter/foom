@@ -68,7 +68,7 @@ def make_starter_rtf(ps_name: str = PS_NAME, size_pt: int = STARTER_PT, text: st
         f'{{\\fonttbl\\f0\\fnil\\fcharset0 {ps_name};}}\n'
         '{\\colortbl;\\red255\\green255\\blue255;\\red0\\green0\\blue0;}\n'
         '{\\*\\expandedcolortbl;;\\cssrgb\\c0\\c0\\c0;}\n'
-        '\\vieww12000\\viewh9000\\viewkind0\n'
+        '\\paperw15840\\paperh12240\\margl720\\margr720\\margt720\\margb720\\vieww16000\\viewh12000\\viewkind0\n'
         '\\pard\\tx720\\tx1440\\pardirnatural\\partightenfactor0\n'
         f'\\f0\\fs{half_pt} \\cf2 {escaped}}}\n'
     )
@@ -112,7 +112,7 @@ def make_starter_fodt(family_name: str = FAMILY_NAME, size_pt: int = STARTER_PT,
    <style:text-properties style:font-name="{style_name}" fo:font-family="&apos;{esc_family}&apos;" fo:font-size="{size_str}" style:font-name-asian="{style_name}" style:font-size-asian="{size_str}" style:font-name-complex="{style_name}" style:font-size-complex="{size_str}"/>
   </style:style>
   <style:page-layout style:name="pm1">
-   <style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" style:print-orientation="portrait" fo:margin-top="0.5in" fo:margin-bottom="0.5in" fo:margin-left="0.5in" fo:margin-right="0.5in"/>
+   <style:page-layout-properties fo:page-width="11in" fo:page-height="8.5in" style:print-orientation="landscape" fo:margin-top="0.5in" fo:margin-bottom="0.5in" fo:margin-left="0.5in" fo:margin-right="0.5in"/>
   </style:page-layout>
  </office:automatic-styles>
  <office:master-styles>
@@ -236,7 +236,7 @@ def main() -> None:
     w = world_mod.E1M1World()
     full_cmds, _ = test_sim.find_full_playthrough(w)
     death_cmds = _find_death_cmds(w)
-    assert len(full_cmds) == 89, f'Expected 89-tick playthrough, got {len(full_cmds)}'
+    assert len(full_cmds) == 85, f'Expected 85-tick playthrough, got {len(full_cmds)}'
     assert full_cmds[:4] == 'ewew', f'Expected first 4 cmds ewew, got {full_cmds[:4]!r}'
 
     # Note: full_cmds[:4] == 'ewew' IS the Health Bonus #31 pickup tick (t=4).
@@ -246,12 +246,12 @@ def main() -> None:
         {'label': 'pre_pickup', 'tick': 3},
         {'label': 'move', 'tick': 4},
         {'label': 'pickup', 'tick': 4},
-        {'label': 'door1_closed', 'tick': 20},
-        {'label': 'door1_open', 'tick': 22},
-        {'label': 'fire_flash', 'tick': 23},
-        {'label': 'enemy1_dead', 'tick': 26},
-        {'label': 'exit_room', 'tick': 85},
-        {'label': 'win', 'tick': 89},
+        {'label': 'door1_closed', 'tick': 16},
+        {'label': 'door1_open', 'tick': 18},
+        {'label': 'fire_flash', 'tick': 19},
+        {'label': 'enemy1_dead', 'tick': 22},
+        {'label': 'exit_room', 'tick': 81},
+        {'label': 'win', 'tick': 85},
     ]
 
     # Build starter RTF and FODT documents and validate their structure

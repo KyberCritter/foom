@@ -74,6 +74,8 @@ def _enemy_visual_state(est: str) -> str:
         return 'pain'
     if est.endswith('_atk'):
         return 'atk'
+    if est.endswith('_wind'):
+        return 'wind'
     return 'alive'
 
 
@@ -144,6 +146,7 @@ def build_playable_font(
     base_order = (
         ['.notdef', 'blank', 'seed']
         + list(sim_build.CMD_GLYPHS.values())
+        + ['cmd_ellipsis']
         + all_raw
         + all_states
         + all_poses
@@ -176,9 +179,11 @@ def build_playable_font(
             metrics[g] = (0, 0)
 
     # Character map
-    cmap = {ord('^'): 'seed'}
+    cmap = {ord('^'): 'seed', ord(' '): 'cmd_dot', 0x2026: 'cmd_ellipsis'}
     for ch, gname in sim_build.CMD_GLYPHS.items():
         cmap[ord(ch)] = gname
+        if ch.isalpha():
+            cmap[ord(ch.upper())] = gname
 
     # Build TTF
     fb = FontBuilder(render_mod.UPM, isTTF=True)
@@ -234,6 +239,8 @@ def build_playable_font(
             raw_enemies['e4'],
             raw_hp,
         ]
+    dot_raw_slots = expand_map[sim_build.CMD_GLYPHS['.']]
+    expand_map['cmd_ellipsis'] = dot_raw_slots * 3
     expand_idx = len(lookups)
     lookups.append(mk_multi(expand_map))
 
@@ -371,11 +378,23 @@ def build_playable_font(
             add_step([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_cool_{ammo_ref}')
             add_step([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_cool_{ammo}')
         elif phase == 'cool':
+            if ammo_ref > 0:
+                add_step([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [pk_just_ammo], [raw_wpn['f']], f'w_fire_{ammo_ref - 1}')
             add_step([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_ready_{ammo_ref}')
+            if ammo > 0:
+                add_step([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [all_pk], [raw_wpn['f']], f'w_fire_{ammo - 1}')
             add_step([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_ready_{ammo}')
 
     # Slots 7..10: E1_t..E4_t
     enemy_ids = ('e1', 'e2', 'e3', 'e4')
+
+    def gate_door_classes(gate: str) -> tuple[list[str], list[str], list[str]]:
+        return (
+            door_open['d1'] if gate == 'd1' else all_d1,
+            door_open['d2'] if gate == 'd2' else all_d2,
+            door_open['d3'] if gate == 'd3' else all_d3,
+        )
+
     for e_pos, eid in enumerate(enemy_ids):
         before_hp = [all_enemy_lists[enemy_ids[j]] for j in range(e_pos + 1, 4)]
         after_w = [all_enemy_lists[enemy_ids[j]] for j in range(e_pos)]
@@ -399,6 +418,15 @@ def build_playable_font(
                 vis_always.append(cid)
             elif gate is not None:
                 vis_by_door.setdefault(gate, []).append(cid)
+
+        front_always: list[str] = []
+        front_by_door: dict[str, list[str]] = {}
+        for cid, gate in w.enemy_front_los[eid].items():
+            if gate == 'always':
+                front_always.append(cid)
+            elif gate is not None:
+                front_by_door.setdefault(gate, []).append(cid)
+
         aim_groups: dict[tuple[str, int], list[str]] = {}
         for cid, hs in w.enemy_aim_headings[eid].items():
             gate = w.enemy_los[eid].get(cid)
@@ -408,7 +436,9 @@ def build_playable_font(
                 aim_groups.setdefault((gate, h_i), []).append(cid)
         sorted_aim = sorted(aim_groups.items())
 
+        # Dead stays dead
         add_step(e_bt(f'{eid}_dead'), e_raw, f'{eid}_dead')
+
         for est in all_enemy_lists[eid]:
             if est == f'{eid}_dead':
                 continue
@@ -416,21 +446,42 @@ def build_playable_font(
             ehp = int(ehp_s)
             dmg_target = f'{eid}_dead' if ehp == 1 else f'{eid}_{ehp - 1}_pain'
             adv_target = f'{eid}_{ehp}_{world_mod.NEXT_CD[cd]}'
-            rst_target = f'{eid}_{ehp}_0'
+            wake_target = f'{eid}_{ehp}_wake'
+            rst_target = f'{eid}_{ehp}_ch1'
+
+            # Win freeze
             add_step(e_bt(est, cell_c=['c_win']), e_raw, est)
+
+            # Hit rules (grouped by (gate, heading)); interrupt ANY state
             for (gate, h_i), cids in sorted_aim:
-                d1_c = door_open['d1'] if gate == 'd1' else all_d1
-                d2_c = door_open['d2'] if gate == 'd2' else all_d2
-                d3_c = door_open['d3'] if gate == 'd3' else all_d3
+                d1_c, d2_c, d3_c = gate_door_classes(gate)
                 add_step(e_bt(est, cell_c=cids, h_c=[f'h{h_i}'], d1_c=d1_c, d2_c=d2_c, d3_c=d3_c, w_c=wpn_fire), e_raw, dmg_target)
-            if vis_always:
-                add_step(e_bt(est, cell_c=vis_always), e_raw, adv_target)
-            for gate, cids in sorted(vis_by_door.items()):
-                d1_c = door_open['d1'] if gate == 'd1' else all_d1
-                d2_c = door_open['d2'] if gate == 'd2' else all_d2
-                d3_c = door_open['d3'] if gate == 'd3' else all_d3
-                add_step(e_bt(est, cell_c=cids, d1_c=d1_c, d2_c=d2_c, d3_c=d3_c), e_raw, adv_target)
-            add_step(e_bt(est), e_raw, rst_target)
+
+            if cd == 'idle':
+                # Front-arc wake (P_LookForPlayers(actor, false))
+                if front_always:
+                    add_step(e_bt(est, cell_c=front_always), e_raw, wake_target)
+                for gate, cids in sorted(front_by_door.items()):
+                    d1_c, d2_c, d3_c = gate_door_classes(gate)
+                    add_step(e_bt(est, cell_c=cids, d1_c=d1_c, d2_c=d2_c, d3_c=d3_c), e_raw, wake_target)
+                # Gunfire sound alert (P_NoiseAlert) for non-ambush enemies
+                if not w.enemy_by_id[eid].ambush:
+                    if vis_always:
+                        add_step(e_bt(est, cell_c=vis_always, w_c=wpn_fire), e_raw, wake_target)
+                    for gate, cids in sorted(vis_by_door.items()):
+                        d1_c, d2_c, d3_c = gate_door_classes(gate)
+                        add_step(e_bt(est, cell_c=cids, d1_c=d1_c, d2_c=d2_c, d3_c=d3_c, w_c=wpn_fire), e_raw, wake_target)
+                # Fallback: stay idle
+                add_step(e_bt(est), e_raw, est)
+            else:
+                # Alert + in view: advance DOOM AI state
+                if vis_always:
+                    add_step(e_bt(est, cell_c=vis_always), e_raw, adv_target)
+                for gate, cids in sorted(vis_by_door.items()):
+                    d1_c, d2_c, d3_c = gate_door_classes(gate)
+                    add_step(e_bt(est, cell_c=cids, d1_c=d1_c, d2_c=d2_c, d3_c=d3_c), e_raw, adv_target)
+                # Alert + out of view: stay alert (re-enter ch1), never revert to idle
+                add_step(e_bt(est), e_raw, rst_target)
 
     # Slot 11: HP_t
     hp_doors = [all_head, all_d1, all_d2, all_d3]
@@ -549,11 +600,12 @@ def build_playable_font(
         kind = _enemy_sprite_kind(eid)
         prior_e_ov = [all_ov_e[enemy_ids[j]] for j in range(e_pos)]
 
-        # Group poses by (hb, db, gate)
-        e_groups: dict[tuple[str, str, str | None], list[str]] = {}
-        for pose_name, ev_map in sorted(assets.pose_enemy_vis.items()):
+        # Group poses by (sig, gate) from exact per-pose projection + depth clipping
+        e_groups: dict[tuple[tuple[int, int, int, int, int], str | None], list[str]] = {}
+        for (cid, h), ev_map in sorted(assets.pose_enemy_vis.items()):
             if eid in ev_map:
-                e_groups.setdefault(ev_map[eid], []).append(pose_name)
+                sig, gate = ev_map[eid]
+                e_groups.setdefault((sig, gate), []).append(f'pose_{cid}_h{h}')
 
         # Group enemy states by visual state
         states_by_vis: dict[str, list[str]] = {}
@@ -561,16 +613,16 @@ def build_playable_font(
             states_by_vis.setdefault(_enemy_visual_state(est), []).append(est)
 
         ov_set = {'blank'}
-        for (hb, db, gate), pose_grp in sorted(
+        for (sig, gate), pose_grp in sorted(
             e_groups.items(),
-            key=lambda item: (item[0][0], item[0][1], item[0][2] or ''),
+            key=lambda item: (item[0][0], item[0][1] or ''),
         ):
             d1_c = door_open['d1'] if gate == 'd1' else all_d1
             d2_c = door_open['d2'] if gate == 'd2' else all_d2
             d3_c = door_open['d3'] if gate == 'd3' else all_d3
             bt = [pose_grp, d1_c, d2_c, d3_c, all_ov_pk, all_wpn] + prior_e_ov
             for vis_kind, est_grp in sorted(states_by_vis.items()):
-                gname = assets.enemy_overlays[(kind, vis_kind, hb, db)]
+                gname = assets.enemy_overlays[(kind, vis_kind, *sig)]
                 ov_set.add(gname)
                 e_subs.append(mk_chain(bt, est_grp, [], ov_helper(est_grp, gname)))
 

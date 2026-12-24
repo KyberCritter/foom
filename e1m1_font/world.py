@@ -43,18 +43,28 @@ HEADING_STATES = tuple(f'h{i}' for i in range(NUM_HEADINGS))
 START_HEADING = 2  # North (90 deg), matches E1M1 player 1 spawn angle
 
 DOOR_IDS = ('d1', 'd2', 'd3')
-DOOR_OPEN_TICKS = 16
+DOOR_OPEN_TICKS = 10
 
 MAX_AMMO = 15
-START_AMMO = 8
+START_AMMO = 12
 AMMO_PICKUP_AMOUNT = 8
 
 MAX_HP = 12
 START_HP = 10
 
-ENEMY_CDS = ('0', '1', '2', '3', 'atk')
-NEXT_CD = {'0': '1', '1': '2', '2': '3', '3': 'atk', 'atk': '0', 'pain': '0'}
+ENEMY_CDS = ('idle', 'wake', 'ch1', 'ch2', 'wind', 'atk', 'rec')
+NEXT_CD = {
+    'idle': 'idle',
+    'wake': 'ch1',
+    'ch1': 'ch2',
+    'ch2': 'wind',
+    'wind': 'atk',
+    'atk': 'rec',
+    'rec': 'ch1',
+    'pain': 'wind',
+}
 ENEMY_SIGHT_RANGE = 900.0
+MELEERANGE = 64.0
 
 
 @dataclass(frozen=True)
@@ -78,6 +88,8 @@ class EnemyDef:
     damage: int
     options: int
     area: str
+    spawn_heading: int
+    ambush: bool
 
 
 @dataclass(frozen=True)
@@ -199,7 +211,55 @@ _WAYPOINTS: list[tuple[int, int, str]] = [
     (3008, -4720, 'exit'),  # Door 3 South side
     (3008, -4768, 'exit'),  # Exit switch front (face W + u)
     (3072, -4768, 'exit'),  # Stimpack #64 spot
+    # Additional Hangar courtyard & wing waypoints (appended to keep c00..c62 IDs stable)
+    (944, -3344, 'hangar'),   # c63: inner SW courtyard corner (clear of pillar)
+    (1168, -3344, 'hangar'),  # c64: inner SE courtyard corner (clear of pillar)
+    (944, -3120, 'hangar'),   # c65: inner NW courtyard corner (clear of pillar)
+    (1168, -3120, 'hangar'),  # c66: inner NE courtyard corner (clear of pillar)
+    (1312, -3232, 'hangar'),  # c67: east wing mid
+    (1312, -3104, 'hangar'),  # c68: east wing north-mid
+    (1312, -2976, 'hangar'),  # c69: east wing north (directly south of c17 lobby)
+    (800, -3104, 'hangar'),   # c70: west wing north-mid
+    (800, -2976, 'hangar'),   # c71: west wing north
+    (928, -3600, 'hangar'),   # c72: south-west of spawn
+    (1184, -3600, 'hangar'),  # c73: south-east of spawn
 ]
+
+
+def _nudge_off_linedefs(
+    wad_map: wad.E1M1Map,
+    x: int,
+    y: int,
+    min_dist: float = 4.0,
+) -> tuple[int, int]:
+    """Nudge (x, y) off any nearby linedef while keeping valid floor sector & gap >= 56."""
+    def min_ld_dist(px: float, py: float) -> float:
+        return min(
+            wad._point_to_seg_dist(px, py, *wad_map.linedef_coords(ld))
+            for ld in wad_map.linedefs
+        )
+
+    if min_ld_dist(x, y) >= min_dist:
+        return x, y
+    for r in range(1, 25):
+        best: tuple[int, int, int] | None = None
+        for dx in range(-r, r + 1):
+            for dy in range(-r, r + 1):
+                if max(abs(dx), abs(dy)) != r:
+                    continue
+                nx, ny = x + dx, y + dy
+                if not wad_map.is_point_inside_sector(nx, ny):
+                    continue
+                sec = wad_map.sectors[wad_map.point_to_sector(nx, ny)]
+                if sec.ceiling_height - sec.floor_height < 56:
+                    continue
+                if min_ld_dist(nx, ny) >= min_dist:
+                    d2 = dx * dx + dy * dy
+                    if best is None or d2 < best[0]:
+                        best = (d2, nx, ny)
+        if best is not None:
+            return best[1], best[2]
+    raise ValueError(f'Could not nudge waypoint ({x}, {y}) >= {min_dist} units from linedefs')
 
 
 class E1M1World:
@@ -214,12 +274,13 @@ class E1M1World:
         self.door_by_sector = {d.sector: d.id for d in self.doors}
         all_door_sectors = frozenset(d.sector for d in self.doors)
 
-        # Build & verify cells
+        # Build & verify cells (nudging any waypoint within 4 units of a linedef)
         self.cells: list[CellDef] = []
         self._coord_to_cell: dict[tuple[int, int], str] = {}
-        for idx, (x, y, area) in enumerate(_WAYPOINTS):
-            if not self.wad.is_point_inside_sector(x, y):
-                raise ValueError(f'Waypoint {(x, y)} ({area}) is outside E1M1 sector geometry')
+        for idx, (raw_x, raw_y, area) in enumerate(_WAYPOINTS):
+            if not self.wad.is_point_inside_sector(raw_x, raw_y):
+                raise ValueError(f'Waypoint {(raw_x, raw_y)} ({area}) is outside E1M1 sector geometry')
+            x, y = _nudge_off_linedefs(self.wad, raw_x, raw_y, min_dist=4.0)
             sec_id = self.wad.point_to_sector(x, y)
             sec = self.wad.sectors[sec_id]
             if sec.ceiling_height - sec.floor_height < 56:
@@ -227,6 +288,7 @@ class E1M1World:
             cid = f'c{idx:02d}'
             self.cells.append(CellDef(cid, idx, x, y, sec_id, area))
             self._coord_to_cell[(x, y)] = cid
+            self._coord_to_cell[(raw_x, raw_y)] = cid
 
         self.cell_by_id = {c.id: c for c in self.cells}
         self.cell_states = tuple(c.id for c in self.cells) + ('c_win',)
@@ -332,7 +394,10 @@ class E1M1World:
         self.enemies: list[EnemyDef] = []
         for eid, tidx, mhp, dmg, area in e_specs:
             t = things_by_idx[tidx]
-            self.enemies.append(EnemyDef(eid, tidx, t.name, t.x, t.y, mhp, dmg, t.options, area))
+            self.enemies.append(EnemyDef(
+                eid, tidx, t.name, t.x, t.y, mhp, dmg, t.options, area,
+                (t.angle // 45) % 8, bool(t.options & 8),
+            ))
         self.enemy_by_id = {e.id: e for e in self.enemies}
 
         # Compute exact WAD-verified LOS table for each enemy:
@@ -340,6 +405,7 @@ class E1M1World:
         # enemy_aim[eid][cell_id] = frozenset of headings that aim at this enemy
         #                           (ties broken by nearest enemy so 1 bullet hits <= 1 enemy)
         self.enemy_los: dict[str, dict[str, str | None]] = {e.id: {} for e in self.enemies}
+        self.enemy_front_los: dict[str, dict[str, str | None]] = {e.id: {} for e in self.enemies}
         self.enemy_aim_headings: dict[str, dict[str, frozenset[int]]] = {e.id: {} for e in self.enemies}
 
         for c in self.cells:
@@ -375,6 +441,20 @@ class E1M1World:
                 hs = frozenset(h for h, owner in by_h.items() if owner == e.id)
                 if hs:
                     self.enemy_aim_headings[e.id][c.id] = hs
+
+        # Front-arc LOS per enemy (P_LookForPlayers(actor, false)): a visible cell
+        # is in front if it lies within +-90 deg of the enemy's spawn heading or
+        # within MELEERANGE (64 map units).
+        for c in self.cells:
+            for e in self.enemies:
+                gate = self.enemy_los[e.id].get(c.id)
+                if gate is None:
+                    self.enemy_front_los[e.id][c.id] = None
+                    continue
+                bearing = _angle_to_heading(c.x - e.x, c.y - e.y)
+                in_arc = _heading_diff(bearing, e.spawn_heading) <= 2
+                near = math.hypot(c.x - e.x, c.y - e.y) <= MELEERANGE
+                self.enemy_front_los[e.id][c.id] = gate if (in_arc or near) else None
 
         # Build lane state tuples
         self.door_states = {did: _door_states(did) for did in DOOR_IDS}
@@ -425,10 +505,10 @@ class E1M1World:
             'd3_closed',
             'pk_000',
             f'w_ready_{START_AMMO}',
-            f'e1_{self.enemies[0].max_hp}_0',
-            f'e2_{self.enemies[1].max_hp}_0',
-            f'e3_{self.enemies[2].max_hp}_0',
-            f'e4_{self.enemies[3].max_hp}_0',
+            f'e1_{self.enemies[0].max_hp}_idle',
+            f'e2_{self.enemies[1].max_hp}_idle',
+            f'e3_{self.enemies[2].max_hp}_idle',
+            f'e4_{self.enemies[3].max_hp}_idle',
             f'hp_{START_HP}',
         )
 
@@ -543,6 +623,8 @@ class E1M1World:
         if phase == 'fire':
             return f'w_cool_{ammo}'
         if phase == 'cool':
+            if cmd == 'f' and hp_prev != 'hp_0' and cell_t != 'c_win' and ammo > 0:
+                return f'w_fire_{ammo - 1}'
             return f'w_ready_{ammo}'
         raise ValueError(f'unexpected weapon state: {w_prev}')
 
@@ -560,15 +642,26 @@ class E1M1World:
             los_gate == 'always'
             or (los_gate is not None and d_map[los_gate] in self.door_open_sets[los_gate])
         )
+        front_gate = self.enemy_front_los[eid].get(cell_t)
+        in_front_view = (
+            front_gate == 'always'
+            or (front_gate is not None and d_map[front_gate] in self.door_open_sets[front_gate])
+        )
         if in_view and w_t in self.weapon_fire_states:
             aim_hs = self.enemy_aim_headings[eid].get(cell_t)
             if aim_hs and int(h_t[1:]) in aim_hs:
                 if ehp == 1:
                     return f'{eid}_dead'
                 return f'{eid}_{ehp - 1}_pain'
+        if cd == 'idle':
+            if in_front_view:
+                return f'{eid}_{ehp}_wake'
+            if not self.enemy_by_id[eid].ambush and in_view and w_t in self.weapon_fire_states:
+                return f'{eid}_{ehp}_wake'
+            return f'{eid}_{ehp}_idle'
         if in_view:
             return f'{eid}_{ehp}_{NEXT_CD[cd]}'
-        return f'{eid}_{ehp}_0'
+        return f'{eid}_{ehp}_ch1'
 
     def step_hp(
         self, hp_prev: str, cell_t: str, pk_t: str,

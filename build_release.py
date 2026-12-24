@@ -33,7 +33,7 @@ FONT_STYLE_NAME = "FOOME1M1"
 FONT_SIZE_PT = 512
 INITIAL_TEXT = "^"
 WALKTHROUGH = (
-    "^ewewqqwqwweewwqwweweu.f..fwwwwewqwwwwwef..fwwwewwwwwwwu.f..f..fwwweewqqqwewu.f..f..fwweeu"
+    "^ewewqqwwwwwwweweu.f..fwwwwewqwwwwwef..fwwwewwwwwwwu.f..f..fwwweewqqqwewu.f..f..fwweeu"
 )
 
 
@@ -46,7 +46,7 @@ def make_rtf(ps_name: str, size_pt: int, text: str) -> str:
         r"\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fnil\fcharset0 " + ps_name + ";}",
         r"{\colortbl;\red255\green255\blue255;}",
         r"{\*\expandedcolortbl;;}",
-        r"\paperw12240\paperh15840\margl720\margr720\margt720\margb720\vieww14000\viewh12000\viewkind0",
+        r"\paperw15840\paperh12240\margl720\margr720\margt720\margb720\vieww16000\viewh12000\viewkind0",
         r"\pard\pardirnatural\partightenfactor0\cbpat1",
         rf"\f0\fs{half_points} \cf0 {escaped}\par",
         "}",
@@ -94,7 +94,7 @@ def make_fodt(font_family: str, font_style: str, size_pt: int, text: str) -> str
    <style:text-properties style:font-name="{font_style}" fo:font-family="&apos;{font_family}&apos;" fo:font-size="{size}" style:font-name-asian="{font_style}" style:font-size-asian="{size}" style:font-name-complex="{font_style}" style:font-size-complex="{size}" fo:language="en" fo:country="US" style:language-asian="en" style:country-asian="US"/>
   </style:style>
   <style:page-layout style:name="pm1">
-   <style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" style:print-orientation="portrait" fo:margin-top="0.5in" fo:margin-bottom="0.5in" fo:margin-left="0.5in" fo:margin-right="0.5in"/>
+   <style:page-layout-properties fo:page-width="11in" fo:page-height="8.5in" style:print-orientation="landscape" fo:margin-top="0.5in" fo:margin-bottom="0.5in" fo:margin-left="0.5in" fo:margin-right="0.5in"/>
   </style:page-layout>
  </office:automatic-styles>
  <office:master-styles>
@@ -166,19 +166,20 @@ Every document begins with `^` (the seed character). Type lowercase commands:
   q   Turn left (45 degrees CCW)
   e   Turn right (45 degrees CW)
   u   Use (open facing door or press the E1M1 exit switch)
-  f   Fire pistol (when ready and ammo > 0)
-  .   Wait / idle tick (lets doors, cooldowns, and enemy timers advance)
+  f   Fire pistol (when ready or cooling down, and ammo > 0)
+  .   Wait / idle tick (also Space; `…` auto-ellipsis counts as 3 ticks)
+  (Uppercase W, A, S, D, Q, E, U, F also work identically to lowercase.)
 
 Full E1M1 walkthrough
 ---------------------
-Typing or pasting this 89-tick command string clears all 3 progression doors,
+Typing or pasting this 85-tick command string clears all 3 progression doors,
 collects all 3 pickups, kills all 4 enemies, and presses the E1M1 exit switch:
 
   {WALKTHROUGH}
 
 Scope & limitations
 -------------------
-This font uses a discrete, WAD-verified 63-cell E1M1 navigation graph with 8
+This font uses a discrete, WAD-verified 74-cell E1M1 navigation graph with 8
 headings, 3 progression doors, 3 pickups, 4 enemies, pistol ammo/cooldown, HP/
 death, and the E1M1 exit switch, rendered via a 32-column COLRv0 + monochrome
 raycaster and zero-advance overlays. It is not a port of continuous 16.16

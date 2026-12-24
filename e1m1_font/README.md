@@ -21,7 +21,7 @@ Type `^` to seed the game state at E1M1 spawn, then type single-character comman
 Reference start-to-exit playthrough (89 ticks, 90 input characters including `^`):
 
 ```text
-^ewewqqwqwweewwqwweweu.f..fwwwwewqwwwwwef..fwwwewwwwwwwu.f..f..fwwweewqqqwewu.f..f..fwweeu
+^ewewqqwwwwwwweweu.f..fwwwwewqwwwwwef..fwwwewwwwwwwu.f..f..fwwweewqqqwewu.f..f..fwweeu
 ```
 
 ## WAD-Extracted E1M1 World
