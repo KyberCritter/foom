@@ -125,19 +125,46 @@ ENEMY_SCALES = {'near': 1.00, 'mid': 0.62, 'far': 0.36}
 ENEMY_STATE_KINDS = ('alive', 'wind', 'pain', 'atk', 'dead')
 PICKUP_SCALES = {'near': 1.00, 'mid': 0.65, 'far': 0.40}
 
-# Minimal crisp 5x5 bitmap font for HUD labels and status banners
+# Crisp 5x5 bitmap font for HUD labels, digits, and status banners
 _FONT_5X5: dict[str, tuple[str, ...]] = {
     'A': ('01110', '10001', '11111', '10001', '10001'),
+    'B': ('11110', '10001', '11110', '10001', '11110'),
     'C': ('01111', '10000', '10000', '10000', '01111'),
     'D': ('11110', '10001', '10001', '10001', '11110'),
     'E': ('11111', '10000', '11110', '10000', '11111'),
+    'F': ('11111', '10000', '11110', '10000', '10000'),
+    'G': ('01110', '10001', '10000', '10011', '01110'),
     'H': ('10001', '10001', '11111', '10001', '10001'),
+    'I': ('11111', '00100', '00100', '00100', '11111'),
+    'J': ('00111', '00010', '00010', '10010', '01100'),
+    'K': ('10001', '10010', '11100', '10010', '10001'),
     'L': ('10000', '10000', '10000', '10000', '11111'),
     'M': ('10001', '11011', '10101', '10001', '10001'),
+    'N': ('10001', '11001', '10101', '10011', '10001'),
     'O': ('01110', '10001', '10001', '10001', '01110'),
     'P': ('11110', '10001', '11110', '10000', '10000'),
+    'Q': ('01110', '10001', '10101', '10010', '01101'),
     'R': ('11110', '10001', '11110', '10100', '10010'),
+    'S': ('01111', '10000', '01110', '00001', '11110'),
+    'T': ('11111', '00100', '00100', '00100', '00100'),
+    'U': ('10001', '10001', '10001', '10001', '01110'),
+    'V': ('10001', '10001', '10001', '01010', '00100'),
+    'W': ('10001', '10001', '10101', '11011', '10001'),
+    'X': ('10001', '01010', '00100', '01010', '10001'),
+    'Y': ('10001', '01010', '00100', '00100', '00100'),
+    'Z': ('11111', '00010', '00100', '01000', '11111'),
+    '0': ('01110', '10011', '10101', '11001', '01110'),
     '1': ('00100', '01100', '00100', '00100', '01110'),
+    '2': ('01110', '10001', '00110', '01000', '11111'),
+    '3': ('11110', '00001', '01110', '00001', '11110'),
+    '4': ('00010', '00110', '01010', '11111', '00010'),
+    '5': ('11111', '10000', '11110', '00001', '11110'),
+    '6': ('01110', '10000', '11110', '10001', '01110'),
+    '7': ('11111', '00001', '00010', '00100', '00100'),
+    '8': ('01110', '10001', '01110', '10001', '01110'),
+    '9': ('01110', '10001', '01111', '00001', '01110'),
+    '%': ('11001', '11010', '00100', '01011', '10011'),
+    ':': ('00000', '00100', '00000', '00100', '00000'),
     ' ': ('00000', '00000', '00000', '00000', '00000'),
 }
 
@@ -165,11 +192,17 @@ def _shift_rects(rects: list[Rect], dx: int, dy: int = 0) -> list[Rect]:
     return [(x0 + dx, y0 + dy, x1 + dx, y1 + dy) for x0, y0, x1, y1 in rects]
 
 
-def _text_rects(text: str, cx: int, y0: int, pixel: int, gap: int = 1) -> list[Rect]:
-    """Return horizontally centered bitmap-text rectangles."""
+def _text_rects(
+    text: str, cx: int, y0: int, pixel: int, gap: int = 1, gap_px: int | None = None
+) -> list[Rect]:
+    """Return horizontally centered bitmap-text rectangles.
+
+    `gap_px` overrides `gap * pixel` when a fixed pixel gap is needed.
+    """
     char_w = 5 * pixel
-    step = char_w + gap * pixel
-    total_w = len(text) * step - gap * pixel if text else 0
+    gap_units = gap * pixel if gap_px is None else gap_px
+    step = char_w + gap_units
+    total_w = len(text) * step - gap_units if text else 0
     ox = cx - total_w // 2
     rects: list[Rect] = []
     for idx, ch in enumerate(text):
@@ -696,6 +729,249 @@ _IMP_CMAP = {
 
 
 # ---------------------------------------------------------------------------
+# Doomguy status-bar face (14x16 pixel art, STF* inspired) & HUD panel helper
+# ---------------------------------------------------------------------------
+
+_FACE_CMAP = {
+    'H': C_BROWN,          # dark brown hair
+    'h': C_IMP_HIDE,       # shaded / blood-matted dark brown hair
+    'L': C_SKIN_LIGHT,     # healthy skin highlight
+    'M': C_SKIN_MID,       # mid skin tone
+    'D': C_SKIN_DARK,      # skin shadow / nose
+    'K': C_BLACK,          # outlines, brows, pupils, mouth
+    'W': C_WHITE,          # eye whites and teeth
+    'C': C_CRIMSON,        # dark blood / eye socket shadow / mouth
+    'B': C_BLOOD_BRIGHT,   # bright blood
+    'R': C_RED,            # open mouth interior
+}
+
+_FACE_GRIDS: dict[str, tuple[str, ...]] = {
+    'ready': (
+        '....HHHHHH....',
+        '..HHHHHHHHHH..',
+        '.HHHHHHHHHHHH.',
+        '.HHHHHHHHHHHH.',
+        '.HMLLLLLLLLMH.',
+        '.HMLLLLLLLLMH.',
+        '.HMKKKLLKKKMH.',
+        '.HMWKWLLWKWMH.',
+        '.HMMDDLLDDMMH.',
+        '.HMLLLDDLLLMH.',
+        '.HMLLLDDLLLMH.',
+        '.HMLLLLLLLLMH.',
+        '.HMLLKKKKLLMH.',
+        '.HMLLMMMMLLMH.',
+        '.HMMLLLLLLMMH.',
+        '...MMLLLLMM...',
+    ),
+    'ready_l': (
+        '....HHHHHH....',
+        '..HHHHHHHHHH..',
+        '.HHHHHHHHHHHH.',
+        '.HHHHHHHHHHHH.',
+        '.HMLLLLLLLLMH.',
+        '.HMLLLLLLLLMH.',
+        '.HKKKLLKKKLMH.',
+        '.HKWWLLKWWLMH.',
+        '.HMMDDLLDDMMH.',
+        '.HMLLLDDLLLMH.',
+        '.HMLLLDDLLLMH.',
+        '.HMLLLLLLLLMH.',
+        '.HMLKKKKLLLMH.',
+        '.HMLLMMMMLLMH.',
+        '.HMMLLLLLLMMH.',
+        '...MMLLLLMM...',
+    ),
+    'ready_r': (
+        '....HHHHHH....',
+        '..HHHHHHHHHH..',
+        '.HHHHHHHHHHHH.',
+        '.HHHHHHHHHHHH.',
+        '.HMLLLLLLLLMH.',
+        '.HMLLLLLLLLMH.',
+        '.HMLKKKLLKKKH.',
+        '.HMWWKLLWWKLH.',
+        '.HMMDDLLDDMMH.',
+        '.HMLLLDDLLLMH.',
+        '.HMLLLDDLLLMH.',
+        '.HMLLLLLLLLMH.',
+        '.HMLLLKKKKLMH.',
+        '.HMLLMMMMLLMH.',
+        '.HMMLLLLLLMMH.',
+        '...MMLLLLMM...',
+    ),
+    'fire': (
+        '....HHHHHH....',
+        '..HHHHHHHHHH..',
+        '.HHHHHHHHHHHH.',
+        '.HHHHHHHHHHHH.',
+        '.HMLLLLLLLLMH.',
+        '.HMLLLLLLLLMH.',
+        '.HKKKKLLKKKKH.',
+        '.HMWKWLLWKWMH.',
+        '.HMMDDLLDDMMH.',
+        '.HMLLLDDLLLMH.',
+        '.HMLLLDDLLLMH.',
+        '.HMLKKKKKKLMH.',
+        '.HMLWKWKWKWLH.',
+        '.HMLWWWWWWLMH.',
+        '.HMMLLLLLLMMH.',
+        '...MMLLLLMM...',
+    ),
+    'cool': (
+        '....HHHHHH....',
+        '..HHHHHHHHHH..',
+        '.HHHHHHHHHHHH.',
+        '.HHHHHHHHHHHH.',
+        '.HMLLLLLLLLMH.',
+        '.HMLLLLLLLLMH.',
+        '.HMKKKLLKKKMH.',
+        '.HMKKWLLWKKMH.',
+        '.HMMDDLLDDMMH.',
+        '.HMLLLDDLLLMH.',
+        '.HMLLDDDDLLMH.',
+        '.HMLCCCCCCLMH.',
+        '.HMLCWWWWCLMH.',
+        '.HMLCCCCCCLMH.',
+        '.HMMLLLLLLMMH.',
+        '...MMLLLLMM...',
+    ),
+    'win': (
+        '....HHHHHH....',
+        '..HHHHHHHHHH..',
+        '.HHHHHHHHHHHH.',
+        '.HHHHHHHHHHHH.',
+        '.HMLLLLLLLLMH.',
+        '.HMLLLLLLLLMH.',
+        '.HMKKKLLKKKMH.',
+        '.HMWKWLLWKWMH.',
+        '.HMMDDLLDDMMH.',
+        '.HMLLLDDLLLMH.',
+        '.HMLLLDDLLLMH.',
+        '.HMLKKKKKKLMH.',
+        '.HMLWWWWWWLMH.',
+        '.HMLKWKWKWLMH.',
+        '.HMMLLLLLLMMH.',
+        '...MMLLLLMM...',
+    ),
+    'dead': (
+        '....HHHHHH....',
+        '..HHHHHHHHHH..',
+        '.HHCCBHHHCCBH.',
+        '.HCCBHHHHBCCH.',
+        '.HMCBCCCCBCMH.',
+        '.HMCCBCCBCCMH.',
+        '.HMKKCCCCKKMH.',
+        '.HMCKKCCKKCMH.',
+        '.HMCCKKKKCCMH.',
+        '.HMCBCCCCBCMH.',
+        '.HMBCBCCBCBMH.',
+        '.HMBCKCCKCBMH.',
+        '.HMCKRRRRKCMH.',
+        '.HMCBKRRKBCMH.',
+        '.HMBCCBBCCBMH.',
+        '...MBCCCCBM...',
+    ),
+}
+
+
+def _face_rows(reaction: str, hp_val: int) -> tuple[str, ...]:
+    """Return the 14x16 Doomguy face grid for a reaction and HP value."""
+    if hp_val <= 0:
+        return _FACE_GRIDS['dead']
+    grid = [list(r) for r in _FACE_GRIDS[reaction]]
+
+    def put(r: int, c: int, ch: str) -> None:
+        grid[r][c] = ch
+
+    if hp_val >= 10:
+        return tuple(''.join(r) for r in grid)
+
+    # hp 7..9, 4..6, 1..3: slightly ruffled hair
+    for r, c, ch in (
+        (0, 3, 'H'), (0, 10, 'H'), (1, 1, 'H'), (1, 12, 'H'),
+        (2, 0, 'h'), (2, 13, 'h'), (3, 3, 'h'), (3, 10, 'h'),
+    ):
+        put(r, c, ch)
+
+    if hp_val >= 7:
+        # hp 7..9: thin blood trickle by nose/mouth
+        for r, c, ch in ((10, 7, 'C'), (11, 7, 'B'), (13, 6, 'B')):
+            put(r, c, ch)
+        return tuple(''.join(r) for r in grid)
+
+    # hp 4..6 and 1..3: darkened/reddish eye sockets + bloodied nose/mouth
+    for r, c, ch in (
+        (8, 4, 'C'), (8, 5, 'C'), (8, 8, 'C'), (8, 9, 'C'),
+        (9, 4, 'C'), (9, 9, 'C'),
+        (10, 6, 'B'), (10, 7, 'B'),
+        (11, 5, 'C'), (11, 8, 'C'),
+        (12, 5, 'B'), (12, 8, 'B'),
+        (13, 6, 'B'), (13, 7, 'B'),
+    ):
+        put(r, c, ch)
+
+    if hp_val >= 4:
+        return tuple(''.join(r) for r in grid)
+
+    # hp 1..3: heavily bloodied cheeks/mouth/chin + blood-matted hair
+    for r, c, ch in (
+        (0, 4, 'C'), (0, 7, 'B'), (0, 9, 'C'),
+        (1, 3, 'B'), (1, 8, 'C'),
+        (2, 2, 'C'), (2, 6, 'B'), (2, 10, 'C'),
+        (3, 1, 'C'), (3, 5, 'B'), (3, 9, 'C'), (3, 11, 'B'),
+        (8, 2, 'B'), (8, 3, 'C'), (8, 10, 'C'), (8, 11, 'B'),
+        (9, 2, 'C'), (9, 3, 'B'), (9, 10, 'B'), (9, 11, 'C'),
+        (10, 2, 'C'), (10, 3, 'B'), (10, 10, 'B'), (10, 11, 'C'),
+        (11, 4, 'C'), (11, 9, 'C'),
+        (12, 4, 'B'), (12, 9, 'B'),
+        (13, 4, 'C'), (13, 5, 'B'), (13, 8, 'C'), (13, 9, 'B'),
+        (14, 4, 'B'), (14, 5, 'C'), (14, 7, 'C'), (14, 8, 'B'),
+        (15, 5, 'C'), (15, 6, 'B'), (15, 7, 'C'), (15, 8, 'B'),
+    ):
+        put(r, c, ch)
+    return tuple(''.join(r) for r in grid)
+
+
+def _hud_panel_parts(
+    x0: int, y0: int, x1: int, y1: int, bevel: int = 4, frame: int = 3, inner: int = 3
+) -> tuple[dict[int, list[Rect]], dict[int, list[Rect]], Rect]:
+    """Build a beveled, recessed DOOM STBAR-style panel.
+
+    Returns (base_layers, inner_highlight_layers, face_rect).
+    """
+    fx0, fy0 = x0 + bevel + frame, y0 + bevel + frame
+    fx1, fy1 = x1 - bevel - frame, y1 - bevel - frame
+    base: dict[int, list[Rect]] = {}
+    # Outer bevel: top/left light, bottom/right dark
+    base[C_STEEL_LIGHT] = [(x0, y1 - bevel, x1, y1), (x0, y0, x0 + bevel, y1 - bevel)]
+    base[C_GRAY_LIGHT] = [(x0 + bevel, y1 - 2, x1 - bevel, y1)]
+    base[C_BLACK] = [(x0, y0, x1, y0 + bevel), (x1 - bevel, y0 + bevel, x1, y1 - bevel)]
+    # Black frame ring between bevel and recessed face
+    base[C_BLACK] += [
+        (x0 + bevel, fy1, x1 - bevel, y1 - bevel),
+        (x0 + bevel, y0 + bevel, x1 - bevel, fy0),
+        (x0 + bevel, fy0, fx0, fy1),
+        (fx1, fy0, x1 - bevel, fy1),
+    ]
+    # Recessed dark face
+    base[C_HUD_BG] = [(fx0, fy0, fx1, fy1)]
+    hl: dict[int, list[Rect]] = {}
+    if inner > 0:
+        # Inner recess shadow on top and left
+        base[C_BLACK] += [
+            (fx0, fy1 - inner, fx1, fy1),
+            (fx0, fy0, fx0 + inner, fy1 - inner),
+        ]
+        # Inner recess highlight on bottom and right
+        hl[C_STEEL_DARK] = [
+            (fx0 + inner, fy0, fx1, fy0 + inner),
+            (fx1 - inner, fy0 + inner, fx1, fy1 - inner),
+        ]
+    return base, hl, (fx0, fy0, fx1, fy1)
+
+
+# ---------------------------------------------------------------------------
 # Asset Registry: collects all COLRv0 layers & glyf contours cleanly
 # ---------------------------------------------------------------------------
 
@@ -722,11 +998,19 @@ class RenderAssets:
         self._col_sky_light = self._get_layer([(0, HORIZON, COL_W, VIEW_Y1)], 'ly_col_sky_l')
         self._col_sky_dark = self._get_layer([(0, HORIZON, COL_W, VIEW_Y1)], 'ly_col_sky_d')
         self._col_floor = self._get_layer([(0, VIEW_Y0, COL_W, HORIZON)], 'ly_col_flr')
-        self._col_hud_bg = self._get_layer([(0, HUD_Y0, COL_W, HUD_Y1)], 'ly_col_hud')
-        self._col_hud_trim = self._get_layer(
-            [(0, HUD_Y1 - 6, COL_W, HUD_Y1), (0, HUD_Y0, COL_W, HUD_Y0 + 6)],
-            'ly_col_trim',
+        # Beveled steel status bar: dark bottom shadow, main steel panel,
+        # light top bevel, bright top edge, and subtle panel seam per 32u column.
+        self._col_hud_shadow = self._get_layer([(0, HUD_Y0, COL_W, HUD_Y0 + 8)], 'ly_col_hudsh')
+        self._col_hud_main = self._get_layer([(0, 14, COL_W, HUD_Y1 - 12)], 'ly_col_hudmain')
+        self._col_hud_dark = self._get_layer(
+            [(0, 8, COL_W, 14), (0, 14, 2, HUD_Y1 - 12)],
+            'ly_col_huddark',
         )
+        self._col_hud_light = self._get_layer(
+            [(0, HUD_Y1 - 12, COL_W, HUD_Y1 - 5), (2, 14, 3, HUD_Y1 - 12)],
+            'ly_col_hudlight',
+        )
+        self._col_hud_bright = self._get_layer([(0, HUD_Y1 - 5, COL_W, HUD_Y1)], 'ly_col_hudbright')
 
         # Build all 504 pose column mappings (+ pose_win)
         self.pose_columns: dict[str, list[str]] = {}
@@ -829,8 +1113,8 @@ class RenderAssets:
         intervals, wall_idx, sky_idx = spec
         name = f'col_{len(self._col_cache)}'
         wall_rects = [(0, lo, COL_W, hi) for lo, hi in intervals]
-        # Monochrome fallback: wall silhouettes + thin top/bottom HUD frame lines
-        fb_rects = list(wall_rects) + [(0, HUD_Y0, COL_W, HUD_Y0 + 6), (0, HUD_Y1 - 6, COL_W, HUD_Y1)]
+        # Monochrome fallback: wall silhouettes + thick top/bottom HUD frame lines
+        fb_rects = list(wall_rects) + [(0, HUD_Y0, COL_W, HUD_Y0 + 8), (0, HUD_Y1 - 8, COL_W, HUD_Y1)]
         self._add_glyph(name, _glyph_from_rects(fb_rects), advance=COL_W)
 
         sky_ly = self._col_sky_dark if sky_idx == C_BLACK else self._col_sky_light
@@ -841,8 +1125,11 @@ class RenderAssets:
         if wall_rects:
             wall_ly = self._get_layer(wall_rects, 'ly_w')
             layers.append((wall_ly, wall_idx))
-        layers.append((self._col_hud_bg, C_HUD_BG))
-        layers.append((self._col_hud_trim, C_STEEL_DARK))
+        layers.append((self._col_hud_shadow, C_BLACK))
+        layers.append((self._col_hud_main, C_STEEL_DARK))
+        layers.append((self._col_hud_dark, C_HUD_BG))
+        layers.append((self._col_hud_light, C_STEEL_LIGHT))
+        layers.append((self._col_hud_bright, C_GRAY_LIGHT))
         self.colr[name] = layers
         self._col_cache[spec] = name
         return name
@@ -1200,91 +1487,187 @@ class RenderAssets:
                 if ev:
                     self.pose_enemy_vis[(c.id, h)] = ev
 
-    # --- HUD Ammo Bar (right half of y in [0, 128]) ---
+    # --- HUD Ammo Panel + Ammo Pip Gauge (weapon overlay, y in [0, 128]) ---
 
     def _build_weapon_ammo(self) -> None:
-        label_rects = _text_rects('AMMO', 604, 44, pixel=8, gap=1)
-        frame_rects = [(708, 28, 1004, 100)]
-        trough_rects = [(716, 36, 996, 92)]
+        ammo_base, ammo_hl, _ = _hud_panel_parts(16, 8, 200, 116)
+        gauge_base, gauge_hl, _ = _hud_panel_parts(772, 8, 1008, 116)
+        hud_base: dict[int, list[Rect]] = {}
+        for src in (ammo_base, gauge_base):
+            for col, rs in src.items():
+                hud_base.setdefault(col, []).extend(rs)
+        hud_hl: dict[int, list[Rect]] = {}
+        for src in (ammo_hl, gauge_hl):
+            for col, rs in src.items():
+                hud_hl.setdefault(col, []).extend(rs)
+
+        base_order = [C_STEEL_LIGHT, C_GRAY_LIGHT, C_HUD_BG, C_BLACK]
+        content_order = [
+            C_BLACK, C_STEEL_DARK, C_CRIMSON, C_BLOOD_BRIGHT, C_RED, C_YELLOW,
+            C_WHITE, C_GRAY_LIGHT,
+        ]
+        label_rects = _text_rects('AMMO', 108, 24, pixel=4, gap=1)
+        # Recessed pip trough + 15 slot backgrounds (x in [772, 1008])
+        pip_trough = [(784, 30, 996, 94)]
+        pip_rects = [
+            (787 + i * 14, 34, 787 + i * 14 + 10, 90) for i in range(world_mod.MAX_AMMO)
+        ]
 
         # Reuse 16 distinct ammo visuals across ready/fire/cool states
-        ammo_colr_cache: dict[int, tuple[dict[int, list[Rect]], list[int]]] = {}
+        ammo_colr_cache: dict[int, tuple[dict[int, list[Rect]], list[Rect]]] = {}
         for ammo in range(world_mod.MAX_AMMO + 1):
-            pips: list[Rect] = []
-            for i in range(ammo):
-                x0 = 722 + i * 18
-                pips.append((x0, 42, x0 + 13, 86))
-            cr: dict[int, list[Rect]] = {
-                C_WHITE: label_rects,
-                C_STEEL_LIGHT: frame_rects,
-                C_BLACK: trough_rects,
-            }
-            if pips:
-                cr[C_YELLOW if ammo >= 4 else C_RED] = pips
-            ammo_colr_cache[ammo] = (cr, [C_STEEL_LIGHT, C_BLACK, C_WHITE, C_YELLOW, C_RED])
+            low = ammo <= 3
+            fill_col = C_YELLOW if low else C_RED
+            shadow_col = C_RED if low else C_CRIMSON
+            pip_col = C_YELLOW if ammo >= 4 else C_RED
+            digits = _text_rects(str(ammo), 108, 48, pixel=8, gap=1, gap_px=4)
+            content: dict[int, list[Rect]] = {}
+            content.setdefault(C_BLACK, []).extend(pip_trough)
+            content.setdefault(C_BLACK, []).extend(_shift_rects(digits, 4, -4))
+            content.setdefault(C_STEEL_DARK, []).extend(pip_rects)
+            content.setdefault(shadow_col, []).extend(_shift_rects(digits, 2, -2))
+            content.setdefault(fill_col, []).extend(digits)
+            if ammo > 0:
+                content.setdefault(pip_col, []).extend(pip_rects[:ammo])
+            content.setdefault(C_GRAY_LIGHT, []).extend(label_rects)
+            fb = [(16, 8, 200, 116), (772, 8, 1008, 116)] + digits + pip_rects[:ammo]
+            ammo_colr_cache[ammo] = (content, fb)
 
         for wst in self.world.weapon_states:
             _, phase, ammo_s = wst.split('_')
             ammo = int(ammo_s)
-            cr, order = ammo_colr_cache[ammo]
-            fb = list(frame_rects) + list(label_rects) + list(cr.get(C_YELLOW, [])) + list(cr.get(C_RED, []))
+            content, fb = ammo_colr_cache[ammo]
             ov_name = f'ov_{wst}'
-            self._register_overlay(ov_name, cr, order, fallback_rects=fb)
+            self._register_overlay_layers(
+                ov_name,
+                [
+                    (hud_base, base_order),
+                    (hud_hl, [C_STEEL_DARK]),
+                    (content, content_order),
+                ],
+                fallback_rects=fb,
+            )
             self.weapon_overlays[wst] = ov_name
 
-    # --- HUD HP Bar + Foreground Pistol + DEAD / E1M1 CLEARED banners ---
+    # --- HUD HEALTH / ARMS / DOOMGUY FACE / ARMOR + pistol + banners ---
 
     def _build_hp_and_banners(self) -> None:
-        hp_label = _text_rects('HP', 62, 44, pixel=8, gap=1)
-        hp_frame = [(120, 28, 480, 100)]
-        hp_trough = [(128, 36, 472, 92)]
-
         pistol_art = {
             'ready': _PISTOL_READY,
             'fire': _PISTOL_FIRE,
             'cool': _PISTOL_COOL,
         }
         pistol_order = [C_BLACK, C_STEEL_DARK, C_STEEL_LIGHT, C_ORANGE, C_YELLOW, C_WHITE]
+        base_order = [C_STEEL_LIGHT, C_GRAY_LIGHT, C_HUD_BG, C_BLACK]
+        content_order = [
+            C_BLACK, C_STEEL_DARK, C_CRIMSON, C_BLOOD_BRIGHT, C_RED, C_YELLOW,
+            C_WHITE, C_GRAY_LIGHT, C_BROWN, C_IMP_HIDE,
+            C_SKIN_DARK, C_SKIN_MID, C_SKIN_LIGHT,
+        ]
 
-        def hud_hp_rects(hp_val: int) -> tuple[dict[int, list[Rect]], list[int]]:
-            pips: list[Rect] = []
-            for i in range(hp_val):
-                x0 = 134 + i * 28
-                pips.append((x0, 42, x0 + 22, 86))
-            cr: dict[int, list[Rect]] = {
-                C_WHITE: hp_label,
-                C_STEEL_LIGHT: hp_frame,
-                C_BLACK: hp_trough,
-            }
-            if pips:
-                if hp_val >= 7:
-                    pip_col = C_GREEN
-                elif hp_val >= 4:
-                    pip_col = C_YELLOW
-                else:
-                    pip_col = C_RED
-                cr[pip_col] = pips
-            return cr, [C_STEEL_LIGHT, C_BLACK, C_WHITE, C_GREEN, C_YELLOW, C_RED]
+        # Static recessed panels (x in [212, 760], y in [6, 122])
+        health_base, health_hl, _ = _hud_panel_parts(212, 8, 412, 116)
+        arms_base, arms_hl, _ = _hud_panel_parts(420, 8, 464, 116, bevel=1, frame=1, inner=0)
+        face_base, face_hl, _ = _hud_panel_parts(468, 6, 556, 122, bevel=3, frame=2, inner=2)
+        armor_base, armor_hl, _ = _hud_panel_parts(568, 8, 760, 116)
+        hud_base: dict[int, list[Rect]] = {}
+        for src in (health_base, arms_base, face_base, armor_base):
+            for col, rs in src.items():
+                hud_base.setdefault(col, []).extend(rs)
+        hud_hl: dict[int, list[Rect]] = {}
+        for src in (health_hl, arms_hl, face_hl, armor_hl):
+            for col, rs in src.items():
+                hud_hl.setdefault(col, []).extend(rs)
 
-        # Normal alive HP + foreground pistol (ready/fire/cool)
+        health_label = _text_rects('HEALTH', 312, 24, pixel=4, gap=1)
+        armor_label = _text_rects('ARMOR', 664, 24, pixel=4, gap=1)
+        arms_label = _text_rects('ARMS', 442, 100, pixel=2, gap=0)
+
+        # ARMS mini-panel: 2x3 slot grid (2,3 / 4,5 / 6,7), slot 2 highlighted yellow
+        arms_content: dict[int, list[Rect]] = {}
+        slot_cols = (428, 444)
+        slot_rows = (72, 48, 24)  # top, middle, bottom y0
+        slots = [
+            (2, slot_cols[0], slot_rows[0]), (3, slot_cols[1], slot_rows[0]),
+            (4, slot_cols[0], slot_rows[1]), (5, slot_cols[1], slot_rows[1]),
+            (6, slot_cols[0], slot_rows[2]), (7, slot_cols[1], slot_rows[2]),
+        ]
+        for num, bx, by in slots:
+            arms_content.setdefault(C_BLACK, []).append((bx + 1, by + 1, bx + 11, by + 19))
+            col = C_YELLOW if num == 2 else C_STEEL_DARK
+            arms_content.setdefault(col, []).extend([
+                (bx, by + 19, bx + 12, by + 20),
+                (bx, by, bx + 12, by + 1),
+                (bx, by + 1, bx + 1, by + 19),
+                (bx + 11, by + 1, bx + 12, by + 19),
+            ])
+            arms_content.setdefault(col, []).extend(
+                _text_rects(str(num), bx + 6, by + 5, pixel=2, gap=0)
+            )
+        arms_content.setdefault(C_GRAY_LIGHT, []).extend(arms_label)
+
+        def digit_layers(
+            text: str, cx: int, y0: int, fill_col: int, shadow_col: int
+        ) -> tuple[dict[int, list[Rect]], list[Rect]]:
+            fill = _text_rects(text, cx, y0, pixel=8, gap=1, gap_px=4)
+            out: dict[int, list[Rect]] = {}
+            out.setdefault(C_BLACK, []).extend(_shift_rects(fill, 4, -4))
+            out.setdefault(shadow_col, []).extend(_shift_rects(fill, 2, -2))
+            out.setdefault(fill_col, []).extend(fill)
+            return out, fill
+
+        def hp_content(hp_val: int, reaction: str) -> tuple[dict[int, list[Rect]], list[Rect]]:
+            content: dict[int, list[Rect]] = {}
+            for col, rs in arms_content.items():
+                content.setdefault(col, []).extend(rs)
+            content.setdefault(C_GRAY_LIGHT, []).extend(health_label)
+            content.setdefault(C_GRAY_LIGHT, []).extend(armor_label)
+            h_digits, h_fill = digit_layers(f'{hp_val * 10}%', 312, 48, C_RED, C_CRIMSON)
+            a_digits, a_fill = digit_layers('0%', 664, 48, C_RED, C_CRIMSON)
+            for col, rs in h_digits.items():
+                content.setdefault(col, []).extend(rs)
+            for col, rs in a_digits.items():
+                content.setdefault(col, []).extend(rs)
+            face_cr = _sprite_grid_rects(_face_rows(reaction, hp_val), _FACE_CMAP, 512, 24, 5)
+            for col, rs in face_cr.items():
+                content.setdefault(col, []).extend(rs)
+            return content, h_fill + a_fill
+
+        # Compact monochrome fallback for the HUD band (xMin <= -1000, yMin <= 32)
+        hud_fb_base = [
+            (0, 0, 24, 128),
+            (212, 8, 412, 116),
+            (420, 8, 464, 116),
+            (468, 6, 556, 122),
+            (568, 8, 760, 116),
+            (477, 24, 547, 104),
+        ]
+
+        # Normal alive HP + foreground pistol (ready / fire / cool) + gaze reactions
+        pistol_phase = {'ready': 'ready', 'ready_l': 'ready', 'ready_r': 'ready',
+                        'fire': 'fire', 'cool': 'cool'}
         for hp_val in range(1, world_mod.MAX_HP + 1):
-            hp_cr, hp_ord = hud_hp_rects(hp_val)
-            for phase in ('ready', 'fire', 'cool'):
+            for phase in ('ready', 'ready_l', 'ready_r', 'fire', 'cool'):
+                content, digit_fill = hp_content(hp_val, phase)
                 p_px = 13
-                p_rows = pistol_art[phase]
-                p_bottom = VIEW_Y0
-                p_cr = _sprite_grid_rects(p_rows, _SPRITE_CMAP, VIEW_W // 2, p_bottom, p_px)
-                fb = list(hp_frame) + list(hp_label) + [r for rs in p_cr.values() for r in rs]
+                p_rows = pistol_art[pistol_phase[phase]]
+                p_cr = _sprite_grid_rects(p_rows, _SPRITE_CMAP, VIEW_W // 2, VIEW_Y0, p_px)
+                fb = list(hud_fb_base) + list(digit_fill) + [r for rs in p_cr.values() for r in rs]
                 ov_name = f'ov_hp_{hp_val}_{phase}'
                 self._register_overlay_layers(
                     ov_name,
-                    [(hp_cr, hp_ord), (p_cr, pistol_order)],
+                    [
+                        (hud_base, base_order),
+                        (hud_hl, [C_STEEL_DARK]),
+                        (content, content_order),
+                        (p_cr, pistol_order),
+                    ],
                     fallback_rects=fb,
                 )
                 self.hp_overlays[ov_name] = ov_name
 
-        # DEAD banner (hp_0): translucent crimson tint + bold "DEAD" banner + empty HP bar
-        dead_hp_cr, dead_hp_ord = hud_hp_rects(0)
+        # DEAD banner (hp_0): STFDEAD0 face + translucent crimson tint + bold "DEAD" banner
+        dead_content, dead_digit_fill = hp_content(0, 'dead')
         dead_box_outer = [(212, 276, 812, 492)]
         dead_box_inner = [(228, 292, 796, 476)]
         dead_text = _text_rects('DEAD', VIEW_W // 2, 334, pixel=20, gap=2)
@@ -1295,15 +1678,20 @@ class RenderAssets:
             C_WHITE: dead_text,
         }
         dead_banner_ord = [C_TINT_DEAD, C_BLACK, C_CRIMSON, C_WHITE]
-        dead_fb = list(hp_frame) + list(hp_label) + list(dead_text)
+        dead_fb = list(hud_fb_base) + list(dead_digit_fill) + list(dead_text)
         self._register_overlay_layers(
             'ov_hp_0_dead',
-            [(dead_hp_cr, dead_hp_ord), (dead_banner_cr, dead_banner_ord)],
+            [
+                (hud_base, base_order),
+                (hud_hl, [C_STEEL_DARK]),
+                (dead_content, content_order),
+                (dead_banner_cr, dead_banner_ord),
+            ],
             fallback_rects=dead_fb,
         )
         self.hp_overlays['ov_hp_0_dead'] = 'ov_hp_0_dead'
 
-        # VICTORY banner (c_win): translucent green tint + gold border + "E1M1 CLEARED" + live HP bar
+        # VICTORY banner (c_win): STFEVL0 grin + translucent green tint + "E1M1 CLEARED"
         win_box_outer = [(72, 276, 952, 492)]
         win_box_inner = [(88, 292, 936, 476)]
         win_text_top = _text_rects('E1M1', VIEW_W // 2, 396, pixel=12, gap=1)
@@ -1317,12 +1705,17 @@ class RenderAssets:
         }
         win_banner_ord = [C_TINT_WIN, C_YELLOW, C_BLACK, C_GREEN, C_WHITE]
         for hp_val in range(1, world_mod.MAX_HP + 1):
-            hp_cr, hp_ord = hud_hp_rects(hp_val)
-            win_fb = list(hp_frame) + list(hp_label) + list(win_text_top) + list(win_text_bot)
+            content, digit_fill = hp_content(hp_val, 'win')
+            win_fb = list(hud_fb_base) + list(digit_fill) + list(win_text_top) + list(win_text_bot)
             ov_name = f'ov_hp_{hp_val}_win'
             self._register_overlay_layers(
                 ov_name,
-                [(hp_cr, hp_ord), (win_banner_cr, win_banner_ord)],
+                [
+                    (hud_base, base_order),
+                    (hud_hl, [C_STEEL_DARK]),
+                    (content, content_order),
+                    (win_banner_cr, win_banner_ord),
+                ],
                 fallback_rects=win_fb,
             )
             self.hp_overlays[ov_name] = ov_name

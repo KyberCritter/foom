@@ -702,10 +702,20 @@ def build_playable_font(
                 ov_helper([hp_st], f'ov_hp_{v}_win'),
             )
         )
-    # Normal alive HP + foreground pistol (ready/fire/cool)
+    # Normal alive HP + foreground pistol (ready/fire/cool) + Doomguy gaze reactions
+    ready_l_poses = [p for p in all_poses if p.endswith(('_h3', '_h4', '_h5'))]
+    ready_r_poses = [p for p in all_poses if p.endswith(('_h0', '_h1', '_h7'))]
+    ready_l_set = set(ready_l_poses)
+    ready_r_set = set(ready_r_poses)
+    ready_c_poses = [p for p in all_poses if p not in ready_l_set and p not in ready_r_set]
+    ready_groups = (
+        ('ready_l', ready_l_poses),
+        ('ready_r', ready_r_poses),
+        ('ready', ready_c_poses),
+    )
     for v in range(1, world_mod.MAX_HP + 1):
         hp_st = f'hp_{v}'
-        for phase in ('fire', 'cool', 'ready'):
+        for phase in ('fire', 'cool'):
             hp_subs.append(
                 mk_chain(
                     [all_poses, all_ov_d['d1'], all_ov_d['d2'], all_ov_d['d3'], all_ov_pk, ov_w_by_phase[phase],
@@ -713,6 +723,16 @@ def build_playable_font(
                     [hp_st],
                     [],
                     ov_helper([hp_st], f'ov_hp_{v}_{phase}'),
+                )
+            )
+        for reaction, pose_group in ready_groups:
+            hp_subs.append(
+                mk_chain(
+                    [pose_group, all_ov_d['d1'], all_ov_d['d2'], all_ov_d['d3'], all_ov_pk, ov_w_by_phase['ready'],
+                     all_ov_e['e1'], all_ov_e['e2'], all_ov_e['e3'], all_ov_e['e4']],
+                    [hp_st],
+                    [],
+                    ov_helper([hp_st], f'ov_hp_{v}_{reaction}'),
                 )
             )
     resolve_hp_lk = ot.Lookup()
