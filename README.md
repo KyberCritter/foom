@@ -1,30 +1,64 @@
 # FOOM
 
-Playable DOOM E1M1 inside a standard OpenType font (`FOOM-E1M1.ttf`), running in
-ordinary text editors with default-enabled GSUB `liga` shaping — no plugins,
-scripts, browser, or custom editor required.
+FOOM is an OpenType font containing a playable copy of E1M1 from DOOM (1993). It runs in standard text editors that support GSBU `liga` shaping.
 
-Typing commands after `^` drives a coupled 15-lane E1M1 simulation directly in
-OpenType GSUB and renders a 32-column first-person COLRv0 viewport (with
-monochrome `glyf` fallback outlines), live door/exit-switch/pickup/enemy
-overlays, pistol and muzzle flash, numeric health/ammo HUD, and death/victory
-screens.
+To play, start by typing `^` and use the controls below.
+
+## Quickstart
+
+- Download and install the [latest release of the font]().
+- Install the font:
+  - **macOS:** Double-click `dist/FOOM-E1M1.ttf` and click **Install Font** in Font Book (or copy to `~/Library/Fonts/`).
+  - **Linux:** Copy `dist/FOOM-E1M1.ttf` to `~/.local/share/fonts/` and run `fc-cache -f`.
+- Play in a text editor:
+  - **macOS TextEdit:** Open `dist/play_e1m1.rtf`. Place the cursor after `^` and type commands.
+  - **LibreOffice Writer:** Open `dist/play_e1m1.fodt`. Place the cursor after `^` and type commands.
+
+### Controls
+
+| Key | Action |
+| --- | --- |
+| `^` | Start / seed (Hangar spawn, facing North) |
+| `w` | Move forward |
+| `s` | Move backward |
+| `a` | Strafe left |
+| `d` | Strafe right |
+| `q` | Turn left 45° |
+| `e` | Turn right 45° |
+| `u` | Use (doors and switches) |
+| `f` | Fire gun |
+| `.` | Wait / idle tick (advances doors, weapon cooldown, and enemy timers) |
+| `Backspace` | Undo |
+
+### Full E1M1 walkthrough (77 ticks)
+
+Paste this string after installing the font to open all 3 progression doors,
+collect the Health Bonus and Shells, kill all 5 enemies, and activate the exit
+switch:
+
+```text
+^ewewqqwwwwwwweweu.f..fwwwwewqwwwweewqqwef..fwwewwwwwwwwufafwfwfwfwwwufwfwfeeu
+```
+
+## Implementation Details
+
+TODO
 
 > **Scope note:** The playable font compiles a discrete, WAD-verified 89-cell
 > E1M1 navigation graph rather than continuous 16.16 fixed-point DOOM physics.
 > See [RESEARCH.md](RESEARCH.md) for the separate arithmetic, BSP, collision,
 > RNG, and live-editor feasibility probes.
 
-## Quickstart
+On Apple CoreText, a single run supports up to 10,240 input characters (10,239 ticks after `^`).
+
+## Edit and Build
 
 ### Prerequisites
 
-- Local shareware `DOOM1.WAD` in the repository root (4,196,020 bytes, SHA-256
-  `1d7d43be501e67d927e415e0b8f3e29c3bf33075e859721816f652a526cac771`).
-- Python environment with `fontTools` and `uharfbuzz` (e.g.
-  `editor_linux/.venv/bin/python`).
+- Local shareware `DOOM1.WAD` in the repository root (4,196,020 bytes, SHA-256 `1d7d43be501e67d927e415e0b8f3e29c3bf33075e859721816f652a526cac771`).
+- Python environment with `fontTools` and `uharfbuzz` (e.g. `editor_linux/.venv/bin/python`).
 
-### 1. Build the local release bundle
+### Build
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 editor_linux/.venv/bin/python build_release.py
@@ -39,51 +73,6 @@ creates `dist/` (gitignored) containing:
 - `LICENSE` — MIT license for original FOOM work
 - `DOOM_LICENSE.txt` — GPLv2 license from `DOOM/LICENSE.TXT`
 - `RELEASE_NOTES.txt` — controls, install guide, walkthrough, and WAD notice
-
-### 2. Install the font
-
-- **macOS:** Double-click `dist/FOOM-E1M1.ttf` and click **Install Font** in
-  Font Book (or copy to `~/Library/Fonts/`).
-- **Linux:** Copy `dist/FOOM-E1M1.ttf` to `~/.local/share/fonts/` and run
-  `fc-cache -f`.
-
-### 3. Open and play
-
-- **macOS TextEdit:** Open `dist/play_e1m1.rtf`. Place the cursor after `^`
-  and type commands. Standard ligatures (`liga`) are enabled by default; turn
-  off spell check / autocorrect if it alters typed letters.
-- **LibreOffice Writer:** Open `dist/play_e1m1.fodt`. Place the cursor after
-  `^` and type commands with standard ligatures enabled.
-
-Backspace rewinds by one tick, and pasting a command string jumps directly to
-that state. All commands must remain in a single shaping run. On Apple
-CoreText, a single run supports up to 10,240 input characters (10,239 ticks
-after `^`).
-
-### Controls
-
-| Key | Action |
-| --- | --- |
-| `^` | Start / seed (Hangar spawn, facing North) |
-| `w` | Move forward |
-| `s` | Move backward |
-| `a` | Strafe left |
-| `d` | Strafe right |
-| `q` | Turn left (45° CCW) |
-| `e` | Turn right (45° CW) |
-| `u` | Use (open facing door or press the E1M1 exit switch) |
-| `f` | Fire pistol (when ready and ammo > 0) |
-| `.` | Wait / idle tick (advances doors, weapon cooldown, and enemy timers) |
-
-### Full E1M1 walkthrough (77 ticks)
-
-Paste this string after installing the font to open all 3 progression doors,
-collect the Health Bonus and Shells, kill all 5 enemies, and activate the exit
-switch:
-
-```text
-^ewewqqwwwwwwweweu.f..fwwwwewqwwwweewqqwef..fwwewwwwwwwwufafwfwfwfwwwufwfwfeeu
-```
 
 ## Architecture
 
