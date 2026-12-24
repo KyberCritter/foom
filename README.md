@@ -2,6 +2,8 @@
 
 FOOM is an OpenType font that lets you play E1M1 from DOOM (1993). It runs in standard text editors that support GSUB `liga` shaping.
 
+![FOOM E1M1 gameplay](docs/FOOM-E1M1-walkthrough.gif)
+
 ## Quickstart
 
 - With uv installed and a local `DOOM1.WAD`, run `uv run --locked build_release.py` from the repository root. See the [developer guide](DEVELOPERS.md) for build prerequisites.
