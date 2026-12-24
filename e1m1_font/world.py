@@ -15,7 +15,7 @@ Slot order per tick (single left-to-right TickStep ChainContextSubst lookup):
   8. E2       - Zombieman thing #10 (2912, -2816), Zigzag room   (2 HP, 1 dmg)
   9. E3       - Imp       thing #16 (3008, -4416), Dark room     (3 HP, 2 dmg)
  10. E4       - Imp       thing #63 (3008, -4816), Exit room     (3 HP, 2 dmg)
- 11. HP       - player health/armor 0..12 (start 10 = 100%, 0 = DEAD)
+ 11. HP       - player health 0..12 (MAX_HP=12, start 10; 0 = DEAD)
 
 Ordering guarantees same-tick coupling:
   - Cell/Heading update before Doors, Pickups, Weapon, Enemies, HP.
@@ -612,6 +612,8 @@ class E1M1World:
         return f'pk_{mask:03b}'
 
     def step_weapon(self, w_prev: str, hp_prev: str, cell_t: str, pk_t: str, cmd: str) -> str:
+        if hp_prev == 'hp_0' or cell_t == 'c_win':
+            return w_prev
         parts = w_prev.split('_')
         phase, ammo = parts[1], int(parts[2])
         if pk_t in self.pickup_just_ammo:
@@ -670,12 +672,13 @@ class E1M1World:
         if hp_prev == 'hp_0' or cell_t == 'c_win':
             return hp_prev
         val = int(hp_prev[3:])
-        val += self.pickup_heal_by_state[pk_t]
+        healed = min(MAX_HP, val + self.pickup_heal_by_state[pk_t])
+        dmg = 0
         e_vals = {'e1': e1_t, 'e2': e2_t, 'e3': e3_t, 'e4': e4_t}
         for e in self.enemies:
             if e_vals[e.id] in self.enemy_atk_states[e.id]:
-                val -= e.damage
-        val = max(0, min(MAX_HP, val))
+                dmg += e.damage
+        val = max(0, healed - dmg)
         return f'hp_{val}'
 
     def step(self, state: tuple[str, ...], cmd: str) -> tuple[str, ...]:

@@ -246,6 +246,41 @@ def expected_glyphs(w: world_mod.E1M1World, cmds: str) -> list[str]:
     return ['blank'] * (len(cmds) * 12) + final
 
 
+def verify_crafted_font(
+    w: world_mod.E1M1World,
+    td_path: Path,
+    ct_bin: Path,
+    tag: str,
+    init_state: tuple[str, ...],
+    cases: list[tuple[str, dict[int, str]]],
+) -> None:
+    """Build a sim font seeded with init_state and verify world, HarfBuzz, and CoreText agree."""
+    w_c = copy.copy(w)
+    w_c.initial_state = init_state
+    ttf_path = td_path / f'e1m1_crafted_{tag}.ttf'
+    sim_build.build_sim_font(ttf_path, world=w_c, hide_mode='blank')
+    hb_font, hb_order, _ = build_hb_font(ttf_path)
+    texts = ['^' + cmds for cmds, _ in cases]
+    ct_results = run_coretext(ct_bin, ttf_path, texts, repeats=1)
+    for (cmds, wants), text, ct_res in zip(cases, texts, ct_results):
+        exp = expected_glyphs(w_c, cmds)
+        hb_names, _ = shape_hb(hb_font, hb_order, text)
+        ct_names = [hb_order[g] for g in ct_res['ids']]
+        assert hb_names == exp, (
+            f'Crafted font {tag} HarfBuzz mismatch for {cmds!r}:\n'
+            f'  exp tail: {exp[-12:]}\n  hb  tail: {hb_names[-12:]}'
+        )
+        assert ct_names == exp, (
+            f'Crafted font {tag} CoreText mismatch for {cmds!r}:\n'
+            f'  exp tail: {exp[-12:]}\n  ct  tail: {ct_names[-12:]}'
+        )
+        tail = hb_names[-12:]
+        for idx, want in wants.items():
+            assert tail[idx] == want, (
+                f'Crafted font {tag}: expected state[{idx}]={want} for {cmds!r}, got {tail[idx]}'
+            )
+
+
 def main() -> None:
     w = world_mod.E1M1World()
     full_cmds, events = find_full_playthrough(w)
@@ -415,6 +450,310 @@ def main() -> None:
                     f'AI font {tag}: expected state[{idx}]={want}, got {ai_names[-12:][idx]}'
                 )
         print('  PASS: DOOM enemy AI semantics verified in world.step, crafted sim fonts, and scenarios.')
+
+        # 8c. Health & healing semantics (world.step)
+        # MAX_HP clamping on heal (Health Bonus +2 and Medikit +4 cap at 12) and single-use.
+        for v in (11, 12):
+            st_hb = _crafted({0: 'c07', 5: 'pk_000', 11: f'hp_{v}'})
+            st_hb1 = w.step(st_hb, '.')
+            assert st_hb1[5] == 'pk_got0_001' and st_hb1[11] == 'hp_12', (
+                f'Health Bonus must cap HP at {world_mod.MAX_HP}: {st_hb1}'
+            )
+            st_hb2 = w.step(st_hb1, '.')
+            assert st_hb2[5] == 'pk_001' and st_hb2[11] == 'hp_12', (
+                f'Health Bonus must be single-use: {st_hb2}'
+            )
+            st_mk = _crafted({0: 'c56', 5: 'pk_000', 11: f'hp_{v}'})
+            st_mk1 = w.step(st_mk, '.')
+            assert st_mk1[5] == 'pk_got2_100' and st_mk1[11] == 'hp_12', (
+                f'Medikit must cap HP at {world_mod.MAX_HP}: {st_mk1}'
+            )
+            st_mk2 = w.step(st_mk1, '.')
+            assert st_mk2[5] == 'pk_100' and st_mk2[11] == 'hp_12', (
+                f'Medikit must be single-use: {st_mk2}'
+            )
+
+        # Cap healing at MAX_HP BEFORE subtracting same-tick enemy damage (DOOM P_GiveBody).
+        for v in (9, 10, 11, 12):
+            st_ord = _crafted({0: 'c56', 5: 'pk_000', 9: 'e3_3_wind', 11: f'hp_{v}'})
+            st_ord1 = w.step(st_ord, '.')
+            assert st_ord1[9] == 'e3_3_atk', f'Expected Imp e3 to attack, got {st_ord1[9]}'
+            assert st_ord1[5] == 'pk_got2_100', f'Expected Medikit pickup, got {st_ord1[5]}'
+            assert st_ord1[11] == 'hp_10', (
+                f'Heal must cap before same-tick damage: hp_{v} + 4 - 2 -> hp_10, got {st_ord1[11]}'
+            )
+
+        # Multi-enemy simultaneous damage: e2 (1) + e3 (2) = 3; e3 (2) + e4 (2) = 4.
+        st_multi_23 = _crafted({0: 'c49', 3: 'd2_open_0', 8: 'e2_2_wind', 9: 'e3_3_wind', 11: 'hp_10'})
+        st_multi_23_t = w.step(st_multi_23, '.')
+        assert st_multi_23_t[8] == 'e2_2_atk' and st_multi_23_t[9] == 'e3_3_atk'
+        assert st_multi_23_t[11] == 'hp_7', f'Expected combined 3 dmg -> hp_7, got {st_multi_23_t[11]}'
+        st_multi_34 = _crafted({0: 'c59', 4: 'd3_open_0', 9: 'e3_3_wind', 10: 'e4_3_wind', 11: 'hp_10'})
+        st_multi_34_t = w.step(st_multi_34, '.')
+        assert st_multi_34_t[9] == 'e3_3_atk' and st_multi_34_t[10] == 'e4_3_atk'
+        assert st_multi_34_t[11] == 'hp_6', f'Expected combined 4 dmg -> hp_6, got {st_multi_34_t[11]}'
+        st_multi_lethal = _crafted({0: 'c49', 3: 'd2_open_0', 8: 'e2_2_wind', 9: 'e3_3_wind', 11: 'hp_1'})
+        assert w.step(st_multi_lethal, '.')[11] == 'hp_0', 'Combined damage must clamp HP at 0'
+
+        # 8d. Ammo & weapon semantics (world.step)
+        st_ready0 = _crafted({6: 'w_ready_0'})
+        assert w.step(st_ready0, 'f')[6] == 'w_ready_0', 'w_ready_0 must not fire'
+        st_cool0 = _crafted({6: 'w_cool_0'})
+        assert w.step(st_cool0, 'f')[6] == 'w_ready_0', 'w_cool_0 must not fire'
+        assert w.step(st_cool0, '.')[6] == 'w_ready_0'
+
+        # Last bullet w_ready_1 + f -> w_fire_0 still shoots and kills an aimed enemy with LOS.
+        st_last = _crafted({0: 'c20', 1: 'h0', 2: 'd1_open_0', 6: 'w_ready_1', 7: 'e1_1_ch1'})
+        st_last_t = w.step(st_last, 'f')
+        assert st_last_t[6] == 'w_fire_0', f'Last bullet must transition to w_fire_0: {st_last_t[6]}'
+        assert st_last_t[7] == 'e1_dead', f'Last bullet must kill aimed 1-HP enemy: {st_last_t[7]}'
+        assert 'w_fire_0' in w.weapon_fire_states
+
+        # Shells pk1 caps ammo at MAX_AMMO (15) and never double-refills.
+        st_sh = _crafted({0: 'c52', 5: 'pk_000', 6: 'w_ready_12'})
+        st_sh1 = w.step(st_sh, '.')
+        assert st_sh1[5] == 'pk_got1_010' and st_sh1[6] == 'w_ready_15', (
+            f'Shells must cap ammo at {world_mod.MAX_AMMO}: {st_sh1[5]}/{st_sh1[6]}'
+        )
+        st_sh2 = w.step(st_sh1, '.')
+        assert st_sh2[5] == 'pk_010' and st_sh2[6] == 'w_ready_15', (
+            f'Shells must not double-refill: {st_sh2[5]}/{st_sh2[6]}'
+        )
+        st_sh_got = _crafted({0: 'c52', 5: 'pk_got1_010', 6: 'w_ready_12'})
+        assert w.step(st_sh_got, '.')[6] == 'w_ready_12', 'Collected Shells must not refill again'
+
+        # 8e. Death (hp_0) semantics (world.step)
+        # Sticky hp_0 even while enemy attacks continue.
+        st_dead_atk = _crafted({0: 'c56', 9: 'e3_3_wind', 11: 'hp_0'})
+        st_dead_atk_t = w.step(st_dead_atk, '.')
+        assert st_dead_atk_t[9] == 'e3_3_atk' and st_dead_atk_t[11] == 'hp_0', (
+            f'hp_0 must be sticky under attack: {st_dead_atk_t[9]}/{st_dead_atk_t[11]}'
+        )
+
+        # Dead player blocked from moving, turning, firing, and picking up items.
+        st_dead = _crafted({0: 'c07', 1: 'h2', 5: 'pk_000', 6: 'w_fire_5', 11: 'hp_0'})
+        for cmd in ('w', 's', 'a', 'd', 'q', 'e'):
+            st_dead_t = w.step(st_dead, cmd)
+            assert st_dead_t[0] == 'c07' and st_dead_t[1] == 'h2', (
+                f'Dead player must not move/turn on {cmd!r}: {st_dead_t}'
+            )
+        assert w.step(st_dead, 'f')[6] == 'w_fire_5', 'Dead player must not fire'
+        assert w.step(st_dead, '.')[5] == 'pk_000', 'Dead player must not pick up items'
+        # Alive control at same cell moves, turns, fires, and collects.
+        st_alive = _crafted({0: 'c07', 1: 'h2', 5: 'pk_000', 6: 'w_ready_12', 11: 'hp_10'})
+        assert w.step(st_alive, 'w')[0] == 'c08'
+        assert w.step(st_alive, 'q')[1] == 'h3'
+        assert w.step(st_alive, 'f')[6] == 'w_fire_11'
+        assert w.step(st_alive, '.')[5] == 'pk_got0_001'
+
+        # Dead player blocked from opening a closed door while facing it.
+        st_dead_door = _crafted({0: 'c20', 1: 'h0', 2: 'd1_closed', 6: 'w_ready_12', 11: 'hp_0'})
+        st_dead_door_t = w.step(st_dead_door, 'u')
+        assert st_dead_door_t[0] == 'c20' and st_dead_door_t[2] == 'd1_closed', (
+            f'Dead player must not open closed Door 1: {st_dead_door_t}'
+        )
+        st_alive_door = _crafted({0: 'c20', 1: 'h0', 2: 'd1_closed', 11: 'hp_10'})
+        assert w.step(st_alive_door, 'u')[2] == 'd1_o1', 'Alive player facing Door 1 must open it'
+
+        # Dead player blocked from collecting the Medikit.
+        st_dead_mk = _crafted({0: 'c56', 5: 'pk_000', 11: 'hp_0'})
+        assert w.step(st_dead_mk, '.')[5] == 'pk_000', 'Dead player must not collect Medikit'
+
+        # Dead player blocked from activating the exit switch / winning.
+        st_dead_exit = _crafted({0: 'c61', 1: 'h4', 6: 'w_ready_12', 11: 'hp_0'})
+        st_dead_exit_t = w.step(st_dead_exit, 'u')
+        assert st_dead_exit_t[0] == 'c61' and st_dead_exit_t[11] == 'hp_0', (
+            f'Dead player must not win via exit switch: {st_dead_exit_t[0]}'
+        )
+        st_alive_exit = _crafted({0: 'c61', 1: 'h4', 11: 'hp_10'})
+        assert w.step(st_alive_exit, 'u')[0] == 'c_win', 'Alive player facing exit switch must win'
+
+        # Weapon phase frozen on hp_0 and c_win.
+        alive_advance = {'w_fire_5': 'w_cool_5', 'w_cool_5': 'w_ready_5', 'w_ready_5': 'w_ready_5'}
+        for phase in ('w_fire_5', 'w_cool_5', 'w_ready_5'):
+            st_dead_w = _crafted({6: phase, 11: 'hp_0'})
+            assert w.step(st_dead_w, '.')[6] == phase, f'Dead weapon phase must freeze: {phase}'
+            assert w.step(st_dead_w, 'f')[6] == phase, f'Dead player must not fire from {phase}'
+            st_alive_w = _crafted({6: phase, 11: 'hp_10'})
+            assert w.step(st_alive_w, '.')[6] == alive_advance[phase]
+            for cmd in ('.', 'f'):
+                st_won = _crafted({0: 'c_win', 6: phase, 11: 'hp_10'})
+                st_won_t = w.step(st_won, cmd)
+                assert st_won_t[6] == phase, (
+                    f'Won weapon phase must freeze: {phase} on {cmd!r} -> {st_won_t[6]}'
+                )
+        # Winning tick itself freezes cool -> ready (cell_t == c_win).
+        st_win_tick = _crafted({0: 'c61', 1: 'h4', 6: 'w_cool_5', 11: 'hp_10'})
+        st_win_tick_t = w.step(st_win_tick, 'u')
+        assert st_win_tick_t[0] == 'c_win' and st_win_tick_t[6] == 'w_cool_5', (
+            f'Winning tick must freeze weapon phase: {st_win_tick_t[0]}/{st_win_tick_t[6]}'
+        )
+        assert w.step(st_win_tick_t, '.')[6] == 'w_cool_5'
+
+        # 8f. Additional natural scenarios for compiled-font verification (HB + CoreText).
+        # Zero-ammo firing blocked in ready phase (existing ammo_exhaustion) and cool phase.
+        zero_ready = 'f..' * world_mod.START_AMMO
+        assert w.run(zero_ready)[6] == 'w_ready_0'
+        zero_cool = 'f..' * (world_mod.START_AMMO - 1) + 'f.'
+        assert w.run(zero_cool)[6] == 'w_cool_0'
+        assert w.run(zero_cool + 'f')[6] == 'w_ready_0'
+        scenarios['ammo_zero_cool_phase'] = zero_cool
+        scenarios['ammo_zero_cool_blocked'] = zero_cool + 'f'
+
+        # Last bullet from natural playthrough: hit e1 once, spend 10 bullets facing away,
+        # then fire the final bullet (w_ready_1 -> w_fire_0) to kill e1.
+        cmds_lb: list[str] = []
+        nav_lb, _ = _nav_cmds(w, w.spawn_cell, world_mod.START_HEADING, 'c20', allow_doors=False)
+        cmds_lb.append(nav_lb)
+        st_lb = w.run(''.join(cmds_lb))
+        cmds_lb.append(_shortest_turn(int(st_lb[1][1:]), w.door_cells['d1']['c20']))
+        cmds_lb.append('u.fqq')  # open d1, shoot e1 (2->1 HP), fire->cool, turn away (h2)
+        cmds_lb.append('f..' * (world_mod.START_AMMO - 2))  # 10 more shots -> w_ready_1
+        st_lb = w.run(''.join(cmds_lb))
+        cmds_lb.append(_shortest_turn(int(st_lb[1][1:]), 0))
+        st_lb = w.run(''.join(cmds_lb))
+        if st_lb[2] not in w.door_open_sets['d1']:
+            cmds_lb.append('u.')
+        lb_base = ''.join(cmds_lb)
+        st_lb_base = w.run(lb_base)
+        assert st_lb_base[0] == 'c20' and st_lb_base[1] == 'h0'
+        assert st_lb_base[6] == 'w_ready_1', f'Expected w_ready_1, got {st_lb_base[6]}'
+        assert st_lb_base[7].startswith('e1_1_'), f'Expected e1 at 1 HP, got {st_lb_base[7]}'
+        assert st_lb_base[11] != 'hp_0', 'Player died before last-bullet test'
+        scenarios['last_bullet_ready'] = lb_base
+        scenarios['last_bullet_kills_enemy'] = lb_base + 'f'
+        st_lb_final = w.run(lb_base + 'f')
+        assert st_lb_final[6] == 'w_fire_0' and st_lb_final[7] == 'e1_dead', (
+            f'Last bullet must kill e1: {st_lb_final[6]}/{st_lb_final[7]}'
+        )
+
+        # Shells pk1 caps ammo at 15 when collected at high ammo and never double-refills.
+        cmds_sc: list[str] = []
+        nav_sc, _ = _nav_cmds(w, w.spawn_cell, world_mod.START_HEADING, 'c20', allow_doors=False)
+        cmds_sc.append(nav_sc)
+        st_sc = w.run(''.join(cmds_sc))
+        cmds_sc.append(_shortest_turn(int(st_sc[1][1:]), w.door_cells['d1']['c20']))
+        cmds_sc.append('u.w')
+        st_sc = w.run(''.join(cmds_sc))
+        nav_c52, _ = _nav_cmds(w, st_sc[0], int(st_sc[1][1:]), 'c52', allow_doors=False)
+        cmds_sc.append(nav_c52)
+        shells_base = ''.join(cmds_sc)
+        st_sh_arrive = w.run(shells_base)
+        assert st_sh_arrive[0] == 'c52' and st_sh_arrive[5] == 'pk_got1_010', f'Expected Shells pickup: {st_sh_arrive}'
+        assert st_sh_arrive[6] == 'w_ready_15', f'Expected capped ammo 15: {st_sh_arrive[6]}'
+        nav_off, h_off = _nav_cmds(w, 'c52', int(st_sh_arrive[1][1:]), 'c51', allow_doors=False)
+        nav_back, _ = _nav_cmds(w, 'c51', h_off, 'c52', allow_doors=False)
+        shells_revisit = shells_base + nav_off + nav_back
+        st_sh_revisit = w.run(shells_revisit)
+        assert st_sh_revisit[0] == 'c52' and st_sh_revisit[5] == 'pk_010', f'Expected collected mask: {st_sh_revisit}'
+        assert st_sh_revisit[6] == 'w_ready_15', f'Shells double-refilled: {st_sh_revisit[6]}'
+        scenarios['shells_cap_15'] = shells_base
+        scenarios['shells_no_double_refill'] = shells_revisit
+
+        # Sticky hp_0 under long continued enemy attacks in natural playthrough.
+        dead_long = stand_seq + ('.' * 30)
+        scenarios['dead_sticky_under_attacks'] = dead_long
+        st_dead_long = w.run(dead_long)
+        assert st_dead_long[11] == 'hp_0', f'hp_0 must stay sticky under attacks: {st_dead_long[11]}'
+        assert st_dead_long[0] == st_before_frozen[0] and st_dead_long[1] == st_before_frozen[1], (
+            'Dead player moved during long freeze'
+        )
+        assert st_dead_long[6] == st_before_frozen[6], 'Dead player weapon changed during long freeze'
+
+        # 8g. Crafted GSUB fonts (HarfBuzz + CoreText) for exact-state health/ammo/death cases.
+        verify_crafted_font(
+            w, td_path, ct_bin, 'heal_bonus_cap',
+            _crafted({0: 'c07', 5: 'pk_000', 11: 'hp_11'}),
+            [
+                ('.', {0: 'c07', 5: 'pk_got0_001', 11: 'hp_12'}),
+                ('..', {0: 'c07', 5: 'pk_001', 11: 'hp_12'}),
+            ],
+        )
+        verify_crafted_font(
+            w, td_path, ct_bin, 'medikit_cap',
+            _crafted({0: 'c56', 5: 'pk_000', 11: 'hp_11'}),
+            [
+                ('.', {0: 'c56', 5: 'pk_got2_100', 9: 'e3_3_wake', 11: 'hp_12'}),
+                ('..', {0: 'c56', 5: 'pk_100', 9: 'e3_3_ch1', 11: 'hp_12'}),
+            ],
+        )
+        for v in (9, 10, 11, 12):
+            verify_crafted_font(
+                w, td_path, ct_bin, f'heal_order_hp{v}',
+                _crafted({0: 'c56', 5: 'pk_000', 9: 'e3_3_wind', 11: f'hp_{v}'}),
+                [('.', {0: 'c56', 5: 'pk_got2_100', 9: 'e3_3_atk', 11: 'hp_10'})],
+            )
+        verify_crafted_font(
+            w, td_path, ct_bin, 'multi_e2_e3',
+            _crafted({0: 'c49', 3: 'd2_open_0', 8: 'e2_2_wind', 9: 'e3_3_wind', 11: 'hp_10'}),
+            [('.', {0: 'c49', 3: 'd2_open_1', 8: 'e2_2_atk', 9: 'e3_3_atk', 11: 'hp_7'})],
+        )
+        verify_crafted_font(
+            w, td_path, ct_bin, 'multi_e3_e4',
+            _crafted({0: 'c59', 4: 'd3_open_0', 9: 'e3_3_wind', 10: 'e4_3_wind', 11: 'hp_10'}),
+            [('.', {0: 'c59', 4: 'd3_open_1', 9: 'e3_3_atk', 10: 'e4_3_atk', 11: 'hp_6'})],
+        )
+        verify_crafted_font(
+            w, td_path, ct_bin, 'last_bullet_kill',
+            _crafted({0: 'c20', 1: 'h0', 2: 'd1_open_0', 6: 'w_ready_1', 7: 'e1_1_ch1'}),
+            [('f', {0: 'c20', 6: 'w_fire_0', 7: 'e1_dead', 11: 'hp_10'})],
+        )
+        verify_crafted_font(
+            w, td_path, ct_bin, 'shells_cap_crafted',
+            _crafted({0: 'c52', 5: 'pk_000', 6: 'w_ready_12'}),
+            [
+                ('.', {0: 'c52', 5: 'pk_got1_010', 6: 'w_ready_15'}),
+                ('..', {0: 'c52', 5: 'pk_010', 6: 'w_ready_15'}),
+            ],
+        )
+        verify_crafted_font(
+            w, td_path, ct_bin, 'dead_move_pickup_fire',
+            _crafted({0: 'c07', 1: 'h2', 5: 'pk_000', 6: 'w_fire_5', 11: 'hp_0'}),
+            [
+                ('w', {0: 'c07', 1: 'h2', 5: 'pk_000', 6: 'w_fire_5', 11: 'hp_0'}),
+                ('q', {0: 'c07', 1: 'h2', 6: 'w_fire_5', 11: 'hp_0'}),
+                ('e', {0: 'c07', 1: 'h2', 6: 'w_fire_5', 11: 'hp_0'}),
+                ('f', {0: 'c07', 6: 'w_fire_5', 11: 'hp_0'}),
+                ('.', {0: 'c07', 5: 'pk_000', 6: 'w_fire_5', 11: 'hp_0'}),
+            ],
+        )
+        verify_crafted_font(
+            w, td_path, ct_bin, 'dead_pickup_cool_attack',
+            _crafted({0: 'c56', 5: 'pk_000', 6: 'w_cool_5', 9: 'e3_3_wind', 11: 'hp_0'}),
+            [
+                ('.', {0: 'c56', 5: 'pk_000', 6: 'w_cool_5', 9: 'e3_3_atk', 11: 'hp_0'}),
+                ('..', {0: 'c56', 5: 'pk_000', 6: 'w_cool_5', 9: 'e3_3_rec', 11: 'hp_0'}),
+            ],
+        )
+        verify_crafted_font(
+            w, td_path, ct_bin, 'dead_door_blocked',
+            _crafted({0: 'c20', 1: 'h0', 2: 'd1_closed', 6: 'w_ready_12', 11: 'hp_0'}),
+            [('u', {0: 'c20', 1: 'h0', 2: 'd1_closed', 6: 'w_ready_12', 11: 'hp_0'})],
+        )
+        verify_crafted_font(
+            w, td_path, ct_bin, 'dead_exit_blocked',
+            _crafted({0: 'c61', 1: 'h4', 6: 'w_ready_12', 11: 'hp_0'}),
+            [('u', {0: 'c61', 1: 'h4', 6: 'w_ready_12', 11: 'hp_0'})],
+        )
+        verify_crafted_font(
+            w, td_path, ct_bin, 'win_cool_freeze',
+            _crafted({0: 'c61', 1: 'h4', 6: 'w_cool_5', 11: 'hp_10'}),
+            [
+                ('u', {0: 'c_win', 1: 'h4', 6: 'w_cool_5', 11: 'hp_10'}),
+                ('u.', {0: 'c_win', 1: 'h4', 6: 'w_cool_5', 11: 'hp_10'}),
+                ('uf', {0: 'c_win', 1: 'h4', 6: 'w_cool_5', 11: 'hp_10'}),
+            ],
+        )
+        verify_crafted_font(
+            w, td_path, ct_bin, 'won_fire_freeze',
+            _crafted({0: 'c_win', 1: 'h4', 6: 'w_fire_5', 11: 'hp_10'}),
+            [
+                ('.', {0: 'c_win', 1: 'h4', 6: 'w_fire_5', 11: 'hp_10'}),
+                ('f', {0: 'c_win', 1: 'h4', 6: 'w_fire_5', 11: 'hp_10'}),
+                ('q', {0: 'c_win', 1: 'h4', 6: 'w_fire_5', 11: 'hp_10'}),
+            ],
+        )
+        print('  PASS: Health/ammo/death semantics verified in world.step and crafted GSUB fonts (HB + CoreText).')
 
         # 9. Win freeze (cell, heading, pickups, weapon, enemies, HP freeze; open door finishes closing)
         scenarios['win_freeze'] = full_cmds + 'wsadqeuf.'

@@ -367,6 +367,9 @@ def build_playable_font(
         _, phase, ammo_s = wst.split('_')
         ammo = int(ammo_s)
         ammo_ref = min(world_mod.MAX_AMMO, ammo + world_mod.AMMO_PICKUP_AMOUNT)
+        # Dead/win freeze: phase and ammo stay unchanged (no fire, no advance, no refill)
+        add_step([[wst]] + w_mid + [['hp_0'], all_cell] + w_doors + [all_pk], all_raw_wpn, wst)
+        add_step([[wst]] + w_mid + [all_hp, ['c_win']] + w_doors + [all_pk], all_raw_wpn, wst)
         if phase == 'ready':
             if ammo_ref > 0:
                 add_step([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [pk_just_ammo], [raw_wpn['f']], f'w_fire_{ammo_ref - 1}')
@@ -497,7 +500,7 @@ def build_playable_font(
         add_step([[hp_st], ['c_win']] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4], [raw_hp], hp_st)
         for pk_cls, heal_amt in heal_groups:
             for e_sub, dmg in dmg_combos:
-                nv = max(0, min(world_mod.MAX_HP, v + heal_amt - dmg))
+                nv = max(0, min(world_mod.MAX_HP, v + heal_amt) - dmg)
                 e_sub_set = set(e_sub)
                 add_step(
                     [[hp_st], all_cell] + hp_doors + [
