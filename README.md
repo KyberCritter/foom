@@ -1,6 +1,6 @@
 # FOOM
 
-FOOM is an OpenType font that lets you play E1M1 from DOOM (1993). It runs in standard text editors that support GSUB `liga` shaping.
+FOOM is an OpenType font containing a playable version of E1M1 from DOOM (1993). It runs in standard text editors that support GSUB `liga` shaping.
 
 ![FOOM E1M1 gameplay](docs/FOOM-E1M1-walkthrough.gif)
 
@@ -39,5 +39,15 @@ switch.
 ```text
 ^ewewqqwwwwwwweweu.f..fwwwwewqwwwweewqqwef..fwwewwwwwwwwufafwfwfwfwwwufwfwfeeu
 ```
+
+## Technical Explanation
+
+The build reads E1M1 from a local `DOOM1.WAD` and checks FOOM’s 89 navigation cells and the paths between them against the map geometry. It compiles the game rules into OpenType glyph substitutions (`GSUB`) and pre-renders the views and overlays as glyphs.
+
+When the editor shapes the text, `^` sets the starting state and each command advances it by one tick. The font’s `liga` rules read the previous tick’s state to update the player’s position and heading, doors, enemies, and other game state. The rules hide earlier ticks and display the final state as 32 viewport columns with overlays for sprites, doors, and the HUD. Backspace removes the last command, so shaping the shorter sequence restores the previous state.
+
+See the [E1M1 technical breakdown](e1m1_font/README.md) for details on the map, simulation, and rendering.
+
+## License
 
 Copyright (c) 2026 Scott Ratchford. Licensed under the [MIT License](LICENSE).
