@@ -223,6 +223,14 @@ _WAYPOINTS: list[tuple[int, int, str]] = [
     (800, -2976, 'hangar'),   # c71: west wing north
     (928, -3600, 'hangar'),   # c72: south-west of spawn
     (1184, -3600, 'hangar'),  # c73: south-east of spawn
+    # Computer room loop around the central raised platform (E1 / sectors 8,51,52)
+    (2000, -2192, 'computer'),  # c74: north corridor west (north of c31)
+    (2128, -2192, 'computer'),  # c75: north corridor
+    (2256, -2192, 'computer'),  # c76: north corridor
+    (2384, -2192, 'computer'),  # c77: north-east corner
+    (2384, -2320, 'computer'),  # c78: east corridor north
+    (2384, -2448, 'computer'),  # c79: east corridor (north of c29)
+    (2000, -2624, 'computer'),  # c80: south corridor west (south of c24)
 ]
 
 

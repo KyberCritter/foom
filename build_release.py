@@ -179,7 +179,7 @@ collects all 3 pickups, kills all 4 enemies, and presses the E1M1 exit switch:
 
 Scope & limitations
 -------------------
-This font uses a discrete, WAD-verified 74-cell E1M1 navigation graph with 8
+This font uses a discrete, WAD-verified 81-cell E1M1 navigation graph with 8
 headings, 3 progression doors, 3 pickups, 4 enemies, pistol ammo/cooldown, HP/
 death, and the E1M1 exit switch, rendered via a 32-column COLRv0 + monochrome
 raycaster and zero-advance overlays. It is not a port of continuous 16.16

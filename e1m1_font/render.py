@@ -7,8 +7,8 @@
 Produces:
   1. Deduplicated 32-column sector-aware raycast base viewport glyphs
      (advanceWidth = 32, x in [0, 32], viewport y in [128, 640],
-     HUD background bar y in [0, 128]) for all 63 E1M1 cells x 8 headings
-     (504 poses), with progression doors cast OPEN in base geometry.
+     HUD background bar y in [0, 128]) for all 81 E1M1 cells x 8 headings
+     (648 poses), with progression doors cast OPEN in base geometry.
   2. Zero-advance overlay glyphs (advanceWidth = 0, x in [-1024, 0]) drawn
      directly on top of the viewport in painter's order:
        - Doors (closed / raising-or-lowering half-open) projected per pose

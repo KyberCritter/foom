@@ -18,7 +18,7 @@ Type `^` to seed the game state at E1M1 spawn, then type single-character comman
 | `f` | Fire pistol (consumes 1 ammo, muzzle flash, hits nearest aimed enemy with LOS) |
 | `.` | Wait / idle tick (advances door timers, weapon cooldown, and enemy attacks) |
 
-Reference start-to-exit playthrough (89 ticks, 90 input characters including `^`):
+Reference start-to-exit playthrough (85 ticks, 86 input characters including `^`):
 
 ```text
 ^ewewqqwwwwwwweweu.f..fwwwwewqwwwwwef..fwwwewwwwwwwu.f..f..fwwweewqqqwewu.f..f..fwweeu
@@ -28,7 +28,7 @@ Reference start-to-exit playthrough (89 ticks, 90 input characters including `^`
 
 Extracted directly from `DOOM1.WAD` via `wad.py` and verified inside E1M1 floor sectors (ceiling gap ≥ 56 units) by `world.py`:
 
-- **Map graph:** 63 walkable cells (`c00..c62`) plus `c_win` spanning the Hangar, Computer room, Zigzag nukage room, Dark room, and Exit room.
+- **Map graph:** 81 walkable cells (`c00..c80`) plus `c_win` spanning the Hangar, Computer room, Zigzag nukage room, Dark room, and Exit room.
 - **Spawn & Exit:** Player 1 spawn at `(1056, -3616)` facing North (`h2`); exit switch linedef 330 at `(2912, -4800)–(2912, -4736)` activated by facing West (`h4`) from `c61` (`3008, -4768`) and pressing `u`.
 - **Progression doors (3):**
   - `d1`: sector 4 (lines 151/152, Hangar → Computer room)
@@ -52,7 +52,7 @@ Compiled under OpenType feature `liga` (enabled by default in macOS TextEdit 1.2
 1. **`Expand`** (`MultipleSubst`): expands `^` and each command character into **12 simulation lane slots** per tick: `(Cell, Heading, Door1, Door2, Door3, Pickups, Weapon, E1, E2, E3, E4, HP)`.
 2. **`TickStep`** (single `ChainContextSubst` Format 3 lookup, 1,971 subtables): scans left-to-right across all ticks, reading prior-tick and already-updated current-tick slots so doors block LOS/shots, pickups heal/refill ammo, pistol hits apply, and enemy attacks damage HP on the same tick.
 3. **`HideNonFinal`** (`ChainContextSubst`): replaces every non-final tick's 12 state glyphs with zero-advance `blank` (avoiding CoreText's `<GID:65535>` sentinel emitted by `NULL` deletion).
-4. **`CombinePose`** (`LigatureSubst`): combines `Cell + Heading` into one of 505 poses (`63 × 8 = 504` plus `pose_win`).
+4. **`CombinePose`** (`LigatureSubst`): combines `Cell + Heading` into one of 649 poses (`81 × 8 = 648` plus `pose_win`).
 5. **`ResolvePickups` / `ResolveEnemies` / `ResolveDoors`** (`ChainContextSubst`, door-aware): replace remaining state slots with zero-advance (`advanceWidth = 0`) overlay glyphs quantized to left/center/right × near/mid/far bins.
 6. **`ResolveWeapon`** (`SingleSubst`) & **`ResolveHP`** (`ChainContextSubst`): overlay the HUD numeric ammo readout (`0..15`), HUD numeric health readout, foreground pistol (`ready` / `fire` muzzle flash / `cool`), and status banners (`DEAD` red tint on `hp_0`, `E1M1 CLEARED` green tint on `pose_win`).
 7. **`RenderViewport`** (`MultipleSubst`): expands each pose into **32 deduplicated raycast column glyphs** (`32` font units wide each, total line advance **1,024.0** font units, viewport `y ∈ [128, 640]`, HUD bar `y ∈ [0, 128]`, `UPM = 1024`).
@@ -62,7 +62,7 @@ Color output uses an 18-color `COLRv0`/`CPAL` palette (16 opaque + 2 translucent
 ## Files
 
 - `wad.py`: Reads `DOOM1.WAD` geometry, sectors, linedefs, doors, things, and exit switch.
-- `world.py`: Builds the WAD-verified 63-cell navigation graph, LOS tables, and pure-Python 12-lane reference simulation.
+- `world.py`: Builds the WAD-verified 81-cell navigation graph, LOS tables, and pure-Python 12-lane reference simulation.
 - `sim_build.py`: Standalone simulation-only GSUB compiler (no renderer).
 - `render.py`: Sector-aware 32-column raycaster, sprite/door/HUD overlays, `COLRv0` layers, and monochrome fallback outlines.
 - `build.py`: Complete deterministic compiler combining the 12-lane simulation and `COLRv0` renderer.
@@ -130,7 +130,7 @@ From `e1m1_font/test_editors.py` (unmodified offscreen AppKit `NSTextView` at `5
 
 ## Scope & Limitations
 
-- **Discrete 63-cell navigation, not 16.16 DOOM physics:** Movement steps between 63 WAD-verified E1M1 nodes with 8 quantized headings (`45°`). There is no sub-cell momentum or sliding (`^w` and `^w..` render identically when no timer changes).
+- **Discrete 81-cell navigation, not 16.16 DOOM physics:** Movement steps between 81 WAD-verified E1M1 nodes with 8 quantized headings (`45°`). There is no sub-cell momentum or sliding (`^w` and `^w..` render identically when no timer changes).
 - **Quantized combat & visuals:** Sprites and doors are projected to discrete left/center/right × near/mid/far overlay bins; walls are untextured flat-shaded vertical columns quantized to `4` font units; only the pistol and 4 scripted route enemies are modeled.
 - **CoreText shaping length cap:** CoreText stops shaping runs above `10,240` input characters (see `coupled_probe/README.md`), far beyond the 90-character reference E1M1 playthrough.
 - **Sandbox paste note:** `test_editors.py` tests bulk paste via `NSTextView.insertText` (one atomic `NSTextStorage` edit transaction) rather than `NSPasteboard.general`, so it never alters the user's clipboard or depends on the `pboard` daemon inside a sandbox.

@@ -420,6 +420,25 @@ def main() -> None:
                 st[idx] = val
             return tuple(st)
 
+        # 6d. Computer room loop: the central raised platform is surrounded by
+        # WAD-walkable north/east and south corridors, so the player can leave
+        # the room for the Zigzag section from the platform or either side.
+        for src in ('c24', 'c25', 'c26', 'c32'):
+            loop_cmds, _ = _nav_cmds(w, src, 0, 'c36', allow_doors=False)
+            assert loop_cmds, f'No doorless route from {src} to Zigzag room'
+        st_c24_east = _crafted({0: 'c24', 1: 'h0'})
+        assert w.step(st_c24_east, 'd')[0] == 'c80', (
+            'Strafe right from c24 facing east must enter the computer room south corridor'
+        )
+        st_c31_north = _crafted({0: 'c31', 1: 'h2'})
+        assert w.step(st_c31_north, 'w')[0] == 'c74', (
+            'North corridor must be reachable from c31 facing north'
+        )
+        st_c74_east = _crafted({0: 'c74', 1: 'h0'})
+        assert w.step(st_c74_east, 'w')[0] == 'c75', (
+            'North corridor must continue east from c74'
+        )
+
         st_behind = _crafted({0: 'c39', 1: 'h2'})
         assert w.step(st_behind, '.')[8] == 'e2_2_idle', 'Idle e2 must stay idle when player is behind it'
         st_front = _crafted({0: 'c29', 1: 'h2'})

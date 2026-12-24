@@ -9,7 +9,7 @@ OpenType GSUB and renders a 32-column first-person COLRv0 viewport (with
 monochrome `glyf` fallback outlines), live door/pickup/enemy overlays, pistol
 and muzzle flash, numeric health/ammo HUD, and death/victory banners.
 
-> **Scope note:** The playable font compiles a discrete, WAD-verified 63-cell
+> **Scope note:** The playable font compiles a discrete, WAD-verified 81-cell
 > E1M1 navigation graph rather than continuous 16.16 fixed-point DOOM physics.
 > See [RESEARCH.md](RESEARCH.md) for the separate arithmetic, BSP, collision,
 > RNG, and live-editor feasibility probes.
@@ -74,7 +74,7 @@ after `^`).
 | `f` | Fire pistol (when ready and ammo > 0) |
 | `.` | Wait / idle tick (advances doors, weapon cooldown, and enemy timers) |
 
-### Full E1M1 walkthrough (89 ticks)
+### Full E1M1 walkthrough (85 ticks)
 
 Paste this string after installing the font to clear all 3 progression doors,
 collect all 3 pickups, kill all 4 enemies, and activate the exit switch:
@@ -90,7 +90,7 @@ default-enabled `liga` feature:
 
 1. **`Expand`** (`MultipleSubst`): expands `^` and each command into 12 lane slots.
 2. **`TickStep`** (single `ChainContextSubst` lookup): steps all 12 coupled
-   lanes left-to-right in one pass — `Cell` (63 WAD-verified cells + `c_win`),
+   lanes left-to-right in one pass — `Cell` (81 WAD-verified cells + `c_win`),
    `Heading` (8 directions), `Door1`/`Door2`/`Door3` (E1M1 sectors 4, 76, 81),
    `Pickups` (3-bit mask), `Weapon` (pistol ready/fire/cool + ammo 0–15),
    `E1`–`E4` (two Zombiemen and two Imps), and `HP` (0–12).
