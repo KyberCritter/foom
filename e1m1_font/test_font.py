@@ -297,6 +297,12 @@ def main() -> None:
     full_cmds, events = test_sim.find_full_playthrough(w)
     death_cmds = _find_death_cmds(w)
     assert len(full_cmds) == 77, f'Expected 77-tick playthrough, got {len(full_cmds)}'
+    # Same winning route with 35 extra idle inputs before the exit switch:
+    # 112 inputs total -> floor(112 / 35) = 3 seconds -> TIME overlay 0:03.
+    delayed_win_cmds = full_cmds[:-1] + ('.' * 35) + 'u'
+    st_delayed = w.run(delayed_win_cmds)
+    assert len(delayed_win_cmds) == 112 and st_delayed[0] == 'c_win' and st_delayed[12] != 'hp_0'
+    assert st_delayed[14] == 'ts_3', f'Expected ts_3 for 112 inputs, got {st_delayed[14]}'
 
     # Regression check (Bug 1): every pose (cell x 8 headings) has 32/32 non-empty columns
     # and no waypoint is within 4 units of any linedef.
@@ -428,10 +434,20 @@ def main() -> None:
             win_stat_geom[geom] = name
         assert len(win_stat_geom) == 24, f'Expected 24 distinct results overlays, got {len(win_stat_geom)}'
 
+        # Dynamic TIME overlays: one zero-advance M:SS glyph per input-tick second.
+        time_names = [f'ov_time_{sec}' for sec in range(world_mod.MAX_TIME_SECONDS + 1)]
+        assert len(time_names) == 293, f'Expected 293 TIME overlays, got {len(time_names)}'
+        for name in time_names:
+            assert name in glyph_order, f'Missing results TIME overlay glyph {name}'
+            assert glyf[name].numberOfContours > 0, f'Empty fallback outline on {name}'
+            assert colr_layers.get(name), f'Missing COLRv0 layers on {name}'
+        # '0:02' (77 inputs) and '0:03' (112 inputs) must differ geometrically.
+        assert glyf['ov_time_2'].coordinates != glyf['ov_time_3'].coordinates
+
         # Audit ResolveWinStats subtables: every (items, kills) combination maps to
         # the matching ov_win_stats_i{I}_k{K} glyph.
         liga_indices = tt['GSUB'].table.FeatureList.FeatureRecord[0].Feature.LookupListIndex
-        assert len(liga_indices) == 11, f'Expected 11 liga lookups, got {len(liga_indices)}'
+        assert len(liga_indices) == 13, f'Expected 13 liga lookups, got {len(liga_indices)}'
         lookups_list = tt['GSUB'].table.LookupList.Lookup
         resolve_win_lk = lookups_list[liga_indices[4]]
         win_stat_map: dict[tuple[int, int], str] = {}
@@ -497,6 +513,26 @@ def main() -> None:
                 overlap = win_stat_set & set(cov.glyphs)
                 assert not overlap, f'ResolvePickups input coverage includes {sorted(overlap)[:3]}'
 
+        # Audit ResolveTime: one pose_win-gated rule maps every ts_N state to ov_time_N.
+        resolve_time_lk = lookups_list[liga_indices[10]]
+        assert len(resolve_time_lk.SubTable) == 1, 'Expected single ResolveTime rule'
+        time_inner = getattr(resolve_time_lk.SubTable[0], 'ExtSubTable', resolve_time_lk.SubTable[0])
+        assert time_inner.BacktrackCoverage[-1].glyphs == ['pose_win']
+        assert set(time_inner.InputCoverage[0].glyphs) == set(w.lane_states()[14])
+        time_helper_idx = time_inner.SubstLookupRecord[0].LookupListIndex
+        time_helper = lookups_list[time_helper_idx]
+        time_sub = getattr(time_helper.SubTable[0], 'ExtSubTable', time_helper.SubTable[0])
+        assert type(time_sub).__name__ == 'SingleSubst'
+        for sec in range(world_mod.MAX_TIME_SECONDS + 1):
+            assert time_sub.mapping[f'ts_{sec}'] == f'ov_time_{sec}', (
+                f'ResolveTime ts_{sec} -> {time_sub.mapping.get(f"ts_{sec}")!r}'
+            )
+        # BlankTimer clears both timer state lanes on non-results screens.
+        blank_timer_lk = lookups_list[liga_indices[11]]
+        blank_sub = getattr(blank_timer_lk.SubTable[0], 'ExtSubTable', blank_timer_lk.SubTable[0])
+        assert type(blank_sub).__name__ == 'SingleSubst'
+        assert all(blank_sub.mapping[s] == 'blank' for s in w.lane_states()[13] + w.lane_states()[14])
+
         # Bug 4: audit ResolveHP covers 100% of poses for every alive HP state and phase
         resolve_hp_lk = lookups_list[liga_indices[9]]
         all_pose_names = {f'pose_{c.id}_h{h}' for c in w.cells for h in range(world_mod.NUM_HEADINGS)}
@@ -543,7 +579,8 @@ def main() -> None:
             ('t60_dark', full_cmds[:60]),        # Dark room
             ('t74_e4_dead', full_cmds[:74]),     # Exit room, E4 killed
             ('t76_exit_switch', full_cmds[:76]), # facing exit switch (hline 330)
-            ('t77_win', full_cmds),              # Victory results screen (c_win)
+            ('t77_win', full_cmds),              # Victory results screen (c_win, 0:02)
+            ('t112_win_late', delayed_win_cmds), # Same win after 35 idle ticks (0:03)
             ('death_hp0', death_cmds),           # Player death (hp_0)
         ]
 
@@ -585,31 +622,46 @@ def main() -> None:
             assert abs(sum(hb_advs) - render_mod.VIEW_W) < 1e-6, (
                 f'Expected total advance {render_mod.VIEW_W}, got {sum(hb_advs)} on {label}'
             )
-            # Check output length = 13*t + 32 cols + 11 overlays = 13*t + 43
-            exp_len = 13 * len(cmds) + 43
+            # Check output length = 15*t + 32 cols + 13 overlays = 15*t + 45
+            exp_len = 15 * len(cmds) + 45
             assert len(hb_ids) == exp_len, f'{label}: expected {exp_len} glyphs, got {len(hb_ids)}'
-            tail = [glyph_order[i] for i in hb_ids[-11:]]
+            tail = [glyph_order[i] for i in hb_ids[-13:]]
             if label == 't77_win':
-                ct_tail = [glyph_order[i] for i in ct_ids[-11:]]
+                ct_tail = [glyph_order[i] for i in ct_ids[-13:]]
                 assert tail[3] == 'ov_win_stats_i2_k5', (
                     f'HarfBuzz t77_win Pk slot = {tail[3]!r}, expected ov_win_stats_i2_k5'
                 )
                 assert ct_tail[3] == 'ov_win_stats_i2_k5', (
                     f'CoreText t77_win Pk slot = {ct_tail[3]!r}, expected ov_win_stats_i2_k5'
                 )
-                print('  PASS: t77_win emits ov_win_stats_i2_k5 in both HarfBuzz and CoreText (Pk slot).')
+                assert tail[11] == 'blank' and tail[12] == 'ov_time_2', (
+                    f't77_win timer slots = {tail[11]!r}/{tail[12]!r}, expected blank/ov_time_2'
+                )
+                assert ct_tail[11] == 'blank' and ct_tail[12] == 'ov_time_2', (
+                    f'CoreText t77_win timer slots = {ct_tail[11]!r}/{ct_tail[12]!r}'
+                )
+                print('  PASS: t77_win emits ov_win_stats_i2_k5 + ov_time_2 (77 inputs) in HarfBuzz and CoreText.')
+            if label == 't112_win_late':
+                assert tail[12] == 'ov_time_3', (
+                    f't112_win_late TIME slot = {tail[12]!r}, expected ov_time_3 (112 inputs)'
+                )
+                print('  PASS: t112_win_late emits ov_time_3 (112 inputs, +35 idle ticks) in HarfBuzz and CoreText.')
+            if label == 't76_exit_switch':
+                assert tail[11] == 'blank' and tail[12] == 'blank', (
+                    f'Non-win timer slots must be blank: {tail[11]!r}/{tail[12]!r}'
+                )
             print(f'  {label:16s} (t={len(cmds):2d}): len={len(hb_ids):4d} adv={sum(hb_advs):6.1f}  ov={tail}')
         print(f'  PASS: 100% identical glyph IDs & advances across all {len(milestones)} milestones!')
 
         # Verify ALL 78 prefixes (0..77) of the full playthrough in HarfBuzz
         for k in range(len(full_cmds) + 1):
             hb_ids, hb_advs, _ = _shape_hb(hb_font, '^' + full_cmds[:k])
-            assert len(hb_ids) == 13 * k + 43
+            assert len(hb_ids) == 15 * k + 45
             assert abs(sum(hb_advs) - render_mod.VIEW_W) < 1e-6
             # Every column slot should be a col_* glyph
-            col_slice = [glyph_order[i] for i in hb_ids[13 * k:13 * k + 32]]
+            col_slice = [glyph_order[i] for i in hb_ids[15 * k:15 * k + 32]]
             assert all(g.startswith('col_') for g in col_slice), f'Non-column at t={k}: {col_slice[:4]}'
-        print(f'  PASS: All {len(full_cmds) + 1} playthrough prefixes shape cleanly to 32 columns + 11 overlays (adv=1024).')
+        print(f'  PASS: All {len(full_cmds) + 1} playthrough prefixes shape cleanly to 32 columns + 13 overlays (adv=1024).')
 
         # 3. Offscreen CoreText COLRv0 bitmap rendering assertions
         print('\n=== CoreText Offscreen COLRv0 Bitmap Checks ===')
@@ -663,6 +715,7 @@ def main() -> None:
         check_diff('t03_pre_pk0', 't04_got_pk0', 'Health Bonus pk0 uncollected -> collected', region=(0, 128, 1024, 640))
         check_diff('t54_pre_pk1', 't55_got_pk1', 'Shells pk1 uncollected -> collected + HUD ammo', region=(0, 0, 1024, 640))
         check_diff('t76_exit_switch', 't77_win', 'Exit switch room -> E1M1 CLEARED results screen', region=(0, 128, 1024, 640))
+        check_diff('t77_win', 't112_win_late', 'TIME row 0:02 -> 0:03 after 35 extra input ticks', region=(760, 232, 940, 284))
         check_diff('t18_d1_open', 'death_hp0', 'Alive -> DEAD banner', region=(0, 128, 1024, 640))
         check_diff('t74_e4_dead', 't76_exit_switch', 'Turn to face exit switch panel', region=(400, 180, 620, 400), min_px=500)
         check_diff('t57_shotgun_hit', 't59_e5_dead', 'Shotgun Guy alive/pain -> dead corpse', region=(0, 128, 1024, 640), min_px=20)
@@ -683,7 +736,7 @@ def main() -> None:
             ('2000 ticks', (full_cmds + '.' * 2000)[:2000]),
         ]
         bench_texts = ['^' + s for _, s in bench_seqs]
-        ct_bench = _run_swift_json(ct_bin, 'shape', ttf_a, bench_texts, {'CT_REPEATS': '5', 'CT_ONLY_TAIL': '43'})
+        ct_bench = _run_swift_json(ct_bin, 'shape', ttf_a, bench_texts, {'CT_REPEATS': '5', 'CT_ONLY_TAIL': '45'})
         for (label, cmds), text, ct_r in zip(bench_seqs, bench_texts, ct_bench):
             hb_times = []
             last_ids = []
@@ -696,7 +749,7 @@ def main() -> None:
             hb_times.sort()
             hb_med = hb_times[len(hb_times) // 2]
             ct_med = ct_r['ms']
-            assert last_ids[-43:] == ct_r['ids'], f'Tail mismatch on {label}'
+            assert last_ids[-45:] == ct_r['ids'], f'Tail mismatch on {label}'
             assert abs(sum(last_advs) - render_mod.VIEW_W) < 1e-6
             assert abs(ct_r['totalAdvance'] - render_mod.VIEW_W) < 1e-6
             print(f'  {label:28s}: HB={hb_med:6.2f} ms  CT={ct_med:6.2f} ms  out_glyphs={ct_r["count"]}')

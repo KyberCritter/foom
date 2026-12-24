@@ -286,22 +286,22 @@ Applying the single-lookup coupled architecture to local `DOOM1.WAD` data,
 `e1m1_font/build.py` compiles a complete playable E1M1 OpenType font under
 default-enabled `liga`:
 
-- **13 coupled lanes:** `Cell` (89 WAD-verified cells + `c_win`), `Heading`
+- **15 coupled lanes:** `Cell` (89 WAD-verified cells + `c_win`), `Heading`
   (8 directions), 3 progression doors (sectors 4, 76, 81), 3 pickups (Health
   Bonus #31, Shells #43, Medikit #19), pistol (`ready`/`fire`/`cool` + ammo
-  0–15), 5 enemies (Zombiemen #87/#10, Imps #16/#63, Shotgun Guy #112), and
+  0–15), 5 enemies (Zombiemen #87/#10, Imps #16/#63, Shotgun Guy #112),
   player `HP` (0–12, with death freeze at `hp_0` and exit switch linedef 330 →
-  `c_win`).
+  `c_win`), and `TimeFrac`/`TimeSec` input-tick counters (each command input
+  counts as one 35 Hz DOOM tic; the results screen displays dynamic `M:SS`).
 - **Rendering:** 32-column deduplicated COLRv0 + monochrome `glyf` raycaster
   (fixed 1,024-unit line advance) with door-aware zero-advance overlays for
   doors, the exit switch panel, pickups, enemies (including the Shotgun Guy),
-  pistol/muzzle flash, HUD HP/ammo bars, 24 results-screen stat combos, and
-  DEAD/WIN banners.
-- **Metrics & speed:** 2,394,568 bytes (~2.28 MiB), 19,378 glyphs, 1,236 GSUB
+  pistol/muzzle flash, HUD HP/ammo bars, 24 results-screen stat combos, 293
+  dynamic TIME overlays, and DEAD/WIN banners.
+- **Metrics & speed:** 2,562,772 bytes (~2.44 MiB), 20,045 glyphs, 1,567 GSUB
   lookups, deterministic SHA-256
-  `398bc7263c1d95a67eea95632afdca18c8d63ec778658283da32daf057e7b953` (2.63 s
-  build). Full 77-tick playthrough shapes in ~4.1 ms in HarfBuzz and ~9.3 ms
-  in CoreText.
+  `8e9587d815cb0c80716759638d491f856809677ae32a0af5693d63b1b66208d8` (4.76 s
+  build).
 - **Honest scope:** Gameplay runs on a **discrete, WAD-verified 89-cell
   navigation graph** with 8 headings and quantized timers/combat — not
   continuous 16.16 fixed-point DOOM physics, subsector rendering, or full

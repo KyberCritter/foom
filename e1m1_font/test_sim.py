@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Scott Ratchford. MIT; see LICENSE.
-"""End-to-end verification for the E1M1 13-lane OpenType GSUB simulation.
+"""End-to-end verification for the E1M1 15-lane OpenType GSUB simulation.
 
 Tests:
   - Automatic start-to-exit E1M1 playthrough (spawn -> pickups -> 3 doors ->
@@ -165,6 +165,9 @@ def find_full_playthrough(w: world_mod.E1M1World) -> tuple[str, list[str]]:
         f'Expected all 5 enemies dead, got {st[7:12]}'
     )
     assert st[12] != 'hp_0', 'Player died during playthrough!'
+    assert st[13] == 'tf_7' and st[14] == 'ts_2', (
+        f'Expected timer tf_7 ts_2 after 77 inputs (77 // 35 = 2 seconds), got {st[13]}/{st[14]}'
+    )
     return cmds, events
 
 def build_hb_font(ttf_path: Path) -> tuple[hb.Font, list[str], dict[str, int]]:
@@ -209,7 +212,7 @@ def run_coretext(ct_bin: Path, ttf_path: Path, texts: list[str], repeats: int = 
 
 def expected_glyphs(w: world_mod.E1M1World, cmds: str) -> list[str]:
     final = list(w.run(cmds))
-    return ['blank'] * (len(cmds) * 13) + final
+    return ['blank'] * (len(cmds) * 15) + final
 
 
 def verify_crafted_font(
@@ -234,13 +237,13 @@ def verify_crafted_font(
         ct_names = [hb_order[g] for g in ct_res['ids']]
         assert hb_names == exp, (
             f'Crafted font {tag} HarfBuzz mismatch for {cmds!r}:\n'
-            f'  exp tail: {exp[-13:]}\n  hb  tail: {hb_names[-13:]}'
+            f'  exp tail: {exp[-15:]}\n  hb  tail: {hb_names[-15:]}'
         )
         assert ct_names == exp, (
             f'Crafted font {tag} CoreText mismatch for {cmds!r}:\n'
-            f'  exp tail: {exp[-13:]}\n  ct  tail: {ct_names[-13:]}'
+            f'  exp tail: {exp[-15:]}\n  ct  tail: {ct_names[-15:]}'
         )
-        tail = hb_names[-13:]
+        tail = hb_names[-15:]
         for idx, want in wants.items():
             assert tail[idx] == want, (
                 f'Crafted font {tag}: expected state[{idx}]={want} for {cmds!r}, got {tail[idx]}'
@@ -429,12 +432,12 @@ def main() -> None:
             ai_hb, ai_order, _ = build_hb_font(ai_ttf)
             ai_names, _ = shape_hb(ai_hb, ai_order, '^.')
             exp_state = list(w.step(init_st, '.'))
-            assert ai_names[-13:] == exp_state, (
-                f'AI font mismatch for {tag}: {ai_names[-13:]} != {exp_state}'
+            assert ai_names[-15:] == exp_state, (
+                f'AI font mismatch for {tag}: {ai_names[-15:]} != {exp_state}'
             )
             for idx, want in checks.items():
-                assert ai_names[-13:][idx] == want, (
-                    f'AI font {tag}: expected state[{idx}]={want}, got {ai_names[-13:][idx]}'
+                assert ai_names[-15:][idx] == want, (
+                    f'AI font {tag}: expected state[{idx}]={want}, got {ai_names[-15:][idx]}'
                 )
         print('  PASS: DOOM enemy AI semantics verified in world.step, crafted sim fonts, and scenarios.')
 
@@ -740,7 +743,35 @@ def main() -> None:
                 ('q', {0: 'c_win', 1: 'h4', 6: 'w_fire_5', 12: 'hp_10'}),
             ],
         )
-        print('  PASS: Health/ammo/death semantics verified in world.step and crafted GSUB fonts (HB + CoreText).')
+        # Timer lanes count command inputs as DOOM 35 Hz tics; the winning input
+        # itself is counted (TimeFrac starts at 1), then both timer lanes freeze.
+        verify_crafted_font(
+            w, td_path, ct_bin, 'timer_freeze_on_win',
+            _crafted({0: 'c61', 1: 'h4', 12: 'hp_10', 13: 'tf_34', 14: 'ts_0'}),
+            [
+                ('u', {0: 'c_win', 13: 'tf_34', 14: 'ts_0'}),
+                ('u.', {0: 'c_win', 13: 'tf_34', 14: 'ts_0'}),
+                ('uuu', {0: 'c_win', 13: 'tf_34', 14: 'ts_0'}),
+            ],
+        )
+        verify_crafted_font(
+            w, td_path, ct_bin, 'timer_wrap_before_win',
+            _crafted({0: 'c61', 1: 'h4', 12: 'hp_10', 13: 'tf_34', 14: 'ts_0'}),
+            [
+                ('.', {0: 'c61', 13: 'tf_0', 14: 'ts_1'}),
+                ('.u', {0: 'c_win', 13: 'tf_0', 14: 'ts_1'}),
+                ('.u.', {0: 'c_win', 13: 'tf_0', 14: 'ts_1'}),
+            ],
+        )
+        verify_crafted_font(
+            w, td_path, ct_bin, 'timer_wrap_normal',
+            _crafted({13: 'tf_34', 14: 'ts_0'}),
+            [
+                ('.', {13: 'tf_0', 14: 'ts_1'}),
+                ('..', {13: 'tf_1', 14: 'ts_1'}),
+            ],
+        )
+        print('  PASS: Health/ammo/death/timer semantics verified in world.step and crafted GSUB fonts (HB + CoreText).')
 
         # 9. Win freeze (cell, heading, pickups, weapon, enemies, HP freeze; open door finishes closing)
         scenarios['win_freeze'] = full_cmds + 'wsadqeuf.'
@@ -766,12 +797,12 @@ def main() -> None:
             ct_names = [glyph_order[g] for g in ct_res['ids']]
             assert hb_names == exp, (
                 f'HarfBuzz mismatch in {name}:\n'
-                f'  exp tail: {exp[-13:]}\n  hb  tail: {hb_names[-13:]}\n'
+                f'  exp tail: {exp[-15:]}\n  hb  tail: {hb_names[-15:]}\n'
                 f'  len exp={len(exp)} hb={len(hb_names)}'
             )
             assert ct_names == exp, (
                 f'CoreText mismatch in {name}:\n'
-                f'  exp tail: {exp[-13:]}\n  ct  tail: {ct_names[-13:]}\n'
+                f'  exp tail: {exp[-15:]}\n  ct  tail: {ct_names[-15:]}\n'
                 f'  len exp={len(exp)} ct={len(ct_names)}'
             )
         print(f'  PASS: All {len(scenarios)} scenarios matched 100% glyph-for-glyph in Python, HarfBuzz, and CoreText!')
@@ -806,7 +837,7 @@ def main() -> None:
             pfx = full_cmds[:k]
             exp = expected_glyphs(w, pfx)
             hb_names, _ = shape_hb(hb_font, glyph_order, '^' + pfx)
-            assert hb_names == exp, f'HB prefix mismatch at t={k}: {hb_names[-13:]} != {exp[-13:]}'
+            assert hb_names == exp, f'HB prefix mismatch at t={k}: {hb_names[-15:]} != {exp[-15:]}'
         print(f'  PASS: All {len(full_cmds) + 1} playthrough prefixes matched 100% in HarfBuzz!')
 
         # Check sampled prefixes (every 2 ticks + end) of full playthrough in CoreText!
@@ -818,7 +849,7 @@ def main() -> None:
         for k, res in zip(ct_pfx_indices, ct_pfx_res):
             exp = expected_glyphs(w, full_cmds[:k])
             ct_names = [glyph_order[g] for g in res['ids']]
-            assert ct_names == exp, f'CT prefix mismatch at t={k}: {ct_names[-13:]} != {exp[-13:]}'
+            assert ct_names == exp, f'CT prefix mismatch at t={k}: {ct_names[-15:]} != {exp[-15:]}'
         print(f'  PASS: All {len(ct_pfx_indices)} sampled playthrough prefixes matched 100% in CoreText!')
 
         # Performance benchmarks (full playthrough + scaling up to 2,000 ticks)
@@ -830,7 +861,7 @@ def main() -> None:
             ('2000 ticks', (full_cmds + '.' * 2000)[:2000]),
         ]
         bench_texts = ['^' + s for _, s in bench_seqs]
-        ct_bench = run_coretext(ct_bin, ttf_path, bench_texts, repeats=5, only_tail=13)
+        ct_bench = run_coretext(ct_bin, ttf_path, bench_texts, repeats=5, only_tail=15)
         for (label, cmds), text, ct_r in zip(bench_seqs, bench_texts, ct_bench):
             hb_times = []
             for _ in range(5):
@@ -841,7 +872,7 @@ def main() -> None:
             ct_med = ct_r['ms']
             # Verify tail match on scaling runs too
             exp_tail = list(w.run(cmds))
-            assert hb_names[-13:] == exp_tail
+            assert hb_names[-15:] == exp_tail
             assert [glyph_order[g] for g in ct_r['ids']] == exp_tail
             print(f'  {label:28s}: HB={hb_med:6.2f} ms  CT={ct_med:6.2f} ms  out_glyphs={ct_r["count"]}')
 

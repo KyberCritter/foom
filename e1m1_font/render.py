@@ -21,7 +21,8 @@ Produces:
        - HUD numeric health readout, arms/face/armor panel (y in [0, 128])
          + foreground DOOM pistol (ready / fire with muzzle flash / cool)
          + red DEAD banner (hp_0) and green/gold DOOM-style results screen
-         (c_win: 24 stat overlays with Kills %, Items %, Secrets, Par)
+         (c_win: 24 stat overlays with Kills %, Items %, Secrets + dynamic
+         input-tick TIME overlay in M:SS)
   3. Classic DOOM-inspired 28-color CPAL palette (26 solid + 2 translucent
      status-tint overlays) and clean monochrome fallback outlines in glyf.
 """
@@ -1164,6 +1165,8 @@ class RenderAssets:
 
         self.win_stat_overlays: dict[tuple[int, int], str] = {}
         self._build_win_results()
+        self.time_overlays: dict[int, str] = {}
+        self._build_time_overlays()
 
         # Precompute per-pose visibility mappings for ContextualOverlays
         self.pose_door_spans: dict[str, dict[str, tuple[int, int, int, int]]] = {}
@@ -2009,20 +2012,12 @@ class RenderAssets:
             ('KILLS', 396),
             ('ITEMS', 344),
             ('SECRETS', 292),
-            ('PAR', 240),
+            ('TIME', 240),
         )
         label_rects: list[Rect] = []
         for text, y0 in row_specs:
             w_txt = _text_width(text, pixel=6, gap=1)
             label_rects.extend(_text_rects(text, label_x + w_txt // 2, y0, pixel=6, gap=1))
-
-        par_rects = _text_rects(
-            '0:30',
-            value_x - _text_width('0:30', pixel=6, gap=1) // 2,
-            240,
-            pixel=6,
-            gap=1,
-        )
 
         # Monochrome fallback frame: thin panel border outline + divider
         # (no translucent tint rects, no solid viewport fill)
@@ -2072,7 +2067,7 @@ class RenderAssets:
                     pixel=6,
                     gap=1,
                 )
-                value_rects = kills_rects + items_rects + par_rects
+                value_rects = kills_rects + items_rects
                 content_cr: dict[int, list[Rect]] = {
                     C_BLACK: _shift_rects(value_rects, 3, -3) + _shift_rects(label_rects, 3, -3),
                     C_YELLOW: value_rects + divider,
@@ -2099,3 +2094,55 @@ class RenderAssets:
                     fallback_rects=fb,
                 )
                 self.win_stat_overlays[(items_count, kills_count)] = ov_name
+
+    def _build_time_overlays(self) -> None:
+        """Build ov_time_{sec} zero-advance M:SS overlays for the TIME row.
+
+        Elapsed time counts command inputs (DOOM 35 Hz tics) from the simulation
+        timer lanes; the results screen draws this overlay in the final TimerSec
+        slot at the same y/centering/colors as the other stat values.
+        """
+        value_x = 864
+        y0 = 240
+        pixel = 6
+        gap = 1
+        step = 5 * pixel + gap * pixel
+        total_w = _text_width('0:00', pixel=pixel, gap=gap)
+        ox = value_x - total_w // 2
+
+        def char_rects(pos: int, ch: str) -> list[Rect]:
+            cx = ox + pos * step + (5 * pixel) // 2
+            return _text_rects(ch, cx, y0, pixel=pixel, gap=gap)
+
+        fill_cache: dict[tuple[int, str], str] = {}
+        shadow_cache: dict[tuple[int, str], str] = {}
+        for sec in range(world_mod.MAX_TIME_SECONDS + 1):
+            text = f'{sec // 60}:{sec % 60:02d}'
+            fb_rects: list[Rect] = []
+            shadow_layers: list[str] = []
+            fill_layers: list[str] = []
+            for pos, ch in enumerate(text):
+                key = (pos, ch)
+                rs = char_rects(pos, ch)
+                fb_rects.extend(rs)
+                if key not in fill_cache:
+                    fill_cache[key] = self._get_layer(
+                        _shift_rects(rs, -VIEW_W), 'ly_time'
+                    )
+                fill_layers.append(fill_cache[key])
+                if key not in shadow_cache:
+                    shadow_cache[key] = self._get_layer(
+                        _shift_rects(rs, 3 - VIEW_W, -3), 'ly_time_sh'
+                    )
+                shadow_layers.append(shadow_cache[key])
+            name = f'ov_time_{sec}'
+            self._add_glyph(
+                name,
+                _glyph_from_rects(_shift_rects(fb_rects, -VIEW_W)),
+                advance=0,
+            )
+            self.colr[name] = (
+                [(g, C_BLACK) for g in shadow_layers]
+                + [(g, C_YELLOW) for g in fill_layers]
+            )
+            self.time_overlays[sec] = name

@@ -6,8 +6,8 @@
 
 GSUB pipeline (under OpenType feature `liga`, enabled by default in both
 macOS TextEdit 1.21 and Linux LibreOffice Writer 24.2.7.2):
-  1. Expand             (MultipleSubst)    : ^ and cmds -> 13 simulation slots
-  2. TickStep           (ChainContextSubst): exact 13-lane E1M1 simulation
+  1. Expand             (MultipleSubst)    : ^ and cmds -> 15 simulation slots
+  2. TickStep           (ChainContextSubst): exact 15-lane E1M1 simulation
   3. HideNonFinal       (ChainContextSubst): hide all non-final tick glyphs
   4. CombinePose        (LigatureSubst)    : Cell + Heading -> pose_{c}_{h} | pose_win
   5. ResolveWinStats    (ChainContextSubst): Pk -> results overlay on pose_win (items/kills)
@@ -16,7 +16,9 @@ macOS TextEdit 1.21 and Linux LibreOffice Writer 24.2.7.2):
   8. ResolveDoors       (ChainContextSubst): D1..D3 -> zero-advance closed/mid door + exit switch overlays
   9. ResolveWeapon      (SingleSubst)      : W -> zero-advance HUD ammo readout overlay
  10. ResolveHP          (ChainContextSubst): HP -> HUD health/arms/face/armor + pistol/muzzle + DEAD/WIN banner
- 11. RenderViewport     (MultipleSubst)    : pose -> 32 deduplicated COLRv0+fallback columns
+ 11. ResolveTime        (ChainContextSubst): TF blank + TS -> M:SS results overlay on pose_win
+ 12. BlankTimer         (SingleSubst)      : TF/TS states -> blank on non-results screens
+ 13. RenderViewport     (MultipleSubst)    : pose -> 32 deduplicated COLRv0+fallback columns
 
 Outputs COLRv0 (`COLR`/`CPAL`) color tables AND monochrome fallback outlines in `glyf`.
 """
@@ -94,7 +96,7 @@ def build_playable_font(
     w = world if world is not None else world_mod.E1M1World()
     assets = render_mod.RenderAssets(w)
 
-    # 13-lane simulation states
+    # 15-lane simulation states
     lane_lists = [list(s) for s in w.lane_states()]
     (
         all_cell,
@@ -110,6 +112,8 @@ def build_playable_font(
         all_e4,
         all_e5,
         all_hp,
+        all_tf,
+        all_ts,
     ) = lane_lists
     all_states = [g for lane in lane_lists for g in lane]
     enemy_ids = tuple(e.id for e in w.enemies)
@@ -126,6 +130,8 @@ def build_playable_font(
     raw_wpn = {'f': 'r_wpn_f', 'other': 'r_wpn_o'}
     raw_enemies = {'e1': 'r_e1', 'e2': 'r_e2', 'e3': 'r_e3', 'e4': 'r_e4', 'e5': 'r_e5'}
     raw_hp = 'r_hp'
+    raw_tf = 'r_tf'
+    raw_ts = 'r_ts'
 
     all_raw_cell = list(raw_cell.values())
     all_raw_head = list(raw_head.values())
@@ -140,7 +146,7 @@ def build_playable_font(
         + [raw_pk]
         + all_raw_wpn
         + list(raw_enemies.values())
-        + [raw_hp]
+        + [raw_hp, raw_tf, raw_ts]
     )
 
     all_poses = sorted(assets.pose_columns.keys())
@@ -242,6 +248,8 @@ def build_playable_font(
             raw_enemies['e4'],
             raw_enemies['e5'],
             raw_hp,
+            raw_tf,
+            raw_ts,
         ]
     dot_raw_slots = expand_map[sim_build.CMD_GLYPHS['.']]
     expand_map['cmd_ellipsis'] = dot_raw_slots * 3
@@ -264,6 +272,8 @@ def build_playable_font(
         (all_e4, [raw_enemies['e4']]),
         (all_e5, [raw_enemies['e5']]),
         (all_hp, [raw_hp]),
+        (all_tf, [raw_tf]),
+        (all_ts, [raw_ts]),
     ]
     for st_list, raws in lane_raws:
         for st in st_list:
@@ -271,6 +281,7 @@ def build_playable_font(
 
     hp_alive = [h for h in all_hp if h != 'hp_0']
     cell_not_win = [c for c in all_cell if c != 'c_win']
+    tf_not_0 = [s for s in all_tf if s != 'tf_0']
     door_open = {did: sorted(w.door_open_sets[did]) for did in world_mod.DOOR_IDS}
     door_closed_like = {did: sorted(w.door_closed_like[did]) for did in world_mod.DOOR_IDS}
     pk_just_ammo = sorted(w.pickup_just_ammo)
@@ -293,13 +304,13 @@ def build_playable_font(
         edges_by_cell[aid].append((mh, bid, did))
     move_cmds = (('w', 0), ('s', 4), ('a', 2), ('d', 6))
     for c in all_cell:
-        add_step([[c]] + base_bt_cell + [['hp_0']], all_raw_cell, c)
+        add_step([[c]] + base_bt_cell + [['hp_0'], all_tf, all_ts], all_raw_cell, c)
         if c == 'c_win':
-            add_step([[c]] + base_bt_cell + [all_hp], all_raw_cell, 'c_win')
+            add_step([[c]] + base_bt_cell + [all_hp, all_tf, all_ts], all_raw_cell, 'c_win')
             continue
         if c == w.exit_cell:
             add_step(
-                [[c], [f'h{w.exit_facing}'], all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp],
+                [[c], [f'h{w.exit_facing}'], all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp, all_tf, all_ts],
                 [raw_cell['u']],
                 'c_win',
             )
@@ -310,20 +321,20 @@ def build_playable_font(
             for cmd, hoff in move_cmds:
                 req_h = (mh - hoff) % 8
                 add_step(
-                    [[c], [f'h{req_h}'], d1_c, d2_c, d3_c, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp],
+                    [[c], [f'h{req_h}'], d1_c, d2_c, d3_c, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp, all_tf, all_ts],
                     [raw_cell[cmd]],
                     nxt,
                 )
-        add_step([[c]] + base_bt_cell + [all_hp], all_raw_cell, c)
+        add_step([[c]] + base_bt_cell + [all_hp, all_tf, all_ts], all_raw_cell, c)
 
     # Slot 1: Heading_t
     mid_head = [all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5]
     for hi, h in enumerate(all_head):
-        add_step([[h]] + mid_head + [['hp_0'], all_cell], all_raw_head, h)
-        add_step([[h]] + mid_head + [all_hp, ['c_win']], all_raw_head, h)
-        add_step([[h]] + mid_head + [all_hp, all_cell], [raw_head['q']], f'h{(hi + 1) % 8}')
-        add_step([[h]] + mid_head + [all_hp, all_cell], [raw_head['e']], f'h{(hi - 1) % 8}')
-        add_step([[h]] + mid_head + [all_hp, all_cell], all_raw_head, h)
+        add_step([[h]] + mid_head + [['hp_0'], all_tf, all_ts, all_cell], all_raw_head, h)
+        add_step([[h]] + mid_head + [all_hp, all_tf, all_ts, ['c_win']], all_raw_head, h)
+        add_step([[h]] + mid_head + [all_hp, all_tf, all_ts, all_cell], [raw_head['q']], f'h{(hi + 1) % 8}')
+        add_step([[h]] + mid_head + [all_hp, all_tf, all_ts, all_cell], [raw_head['e']], f'h{(hi - 1) % 8}')
+        add_step([[h]] + mid_head + [all_hp, all_tf, all_ts, all_cell], all_raw_head, h)
 
     # Slots 2, 3, 4: Door1_t, Door2_t, Door3_t
     door_bt_tails = {
@@ -335,14 +346,14 @@ def build_playable_font(
         before_hp, after_h = door_bt_tails[did]
         for cid, req_h in sorted(w.door_cells[did].items()):
             add_step(
-                [door_closed_like[did]] + before_hp + [hp_alive, [cid], [f'h{req_h}']] + after_h,
+                [door_closed_like[did]] + before_hp + [hp_alive, all_tf, all_ts, [cid], [f'h{req_h}']] + after_h,
                 [raw_doors[did]['u']],
                 f'{did}_o1',
             )
         for d_st in all_door_lists[did]:
             nxt = w.step_door(did, d_st, 'hp_10', w.spawn_cell, 'h2', '.')
             add_step(
-                [[d_st]] + before_hp + [all_hp, all_cell, all_head] + after_h,
+                [[d_st]] + before_hp + [all_hp, all_tf, all_ts, all_cell, all_head] + after_h,
                 all_raw_doors[did],
                 nxt,
             )
@@ -358,12 +369,12 @@ def build_playable_font(
             if not (mask & (1 << p.bit)):
                 target = f'pk_got{p.bit}_{mask | (1 << p.bit):03b}'
                 add_step(
-                    [priors_by_mask[mask]] + pk_mid + [hp_alive, [p.cell_id]] + pk_tail,
+                    [priors_by_mask[mask]] + pk_mid + [hp_alive, all_tf, all_ts, [p.cell_id]] + pk_tail,
                     [raw_pk],
                     target,
                 )
     for mask in range(8):
-        add_step([priors_by_mask[mask]] + pk_mid + [all_hp, all_cell] + pk_tail, [raw_pk], f'pk_{mask:03b}')
+        add_step([priors_by_mask[mask]] + pk_mid + [all_hp, all_tf, all_ts, all_cell] + pk_tail, [raw_pk], f'pk_{mask:03b}')
 
     # Slot 6: Weapon_t
     w_mid = [all_e1, all_e2, all_e3, all_e4, all_e5]
@@ -373,25 +384,25 @@ def build_playable_font(
         ammo = int(ammo_s)
         ammo_ref = min(world_mod.MAX_AMMO, ammo + world_mod.AMMO_PICKUP_AMOUNT)
         # Dead/win freeze: phase and ammo stay unchanged (no fire, no advance, no refill)
-        add_step([[wst]] + w_mid + [['hp_0'], all_cell] + w_doors + [all_pk], all_raw_wpn, wst)
-        add_step([[wst]] + w_mid + [all_hp, ['c_win']] + w_doors + [all_pk], all_raw_wpn, wst)
+        add_step([[wst]] + w_mid + [['hp_0'], all_tf, all_ts, all_cell] + w_doors + [all_pk], all_raw_wpn, wst)
+        add_step([[wst]] + w_mid + [all_hp, all_tf, all_ts, ['c_win']] + w_doors + [all_pk], all_raw_wpn, wst)
         if phase == 'ready':
             if ammo_ref > 0:
-                add_step([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [pk_just_ammo], [raw_wpn['f']], f'w_fire_{ammo_ref - 1}')
-            add_step([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_ready_{ammo_ref}')
+                add_step([[wst]] + w_mid + [hp_alive, all_tf, all_ts, cell_not_win] + w_doors + [pk_just_ammo], [raw_wpn['f']], f'w_fire_{ammo_ref - 1}')
+            add_step([[wst]] + w_mid + [all_hp, all_tf, all_ts, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_ready_{ammo_ref}')
             if ammo > 0:
-                add_step([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [all_pk], [raw_wpn['f']], f'w_fire_{ammo - 1}')
-            add_step([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_ready_{ammo}')
+                add_step([[wst]] + w_mid + [hp_alive, all_tf, all_ts, cell_not_win] + w_doors + [all_pk], [raw_wpn['f']], f'w_fire_{ammo - 1}')
+            add_step([[wst]] + w_mid + [all_hp, all_tf, all_ts, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_ready_{ammo}')
         elif phase == 'fire':
-            add_step([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_cool_{ammo_ref}')
-            add_step([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_cool_{ammo}')
+            add_step([[wst]] + w_mid + [all_hp, all_tf, all_ts, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_cool_{ammo_ref}')
+            add_step([[wst]] + w_mid + [all_hp, all_tf, all_ts, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_cool_{ammo}')
         elif phase == 'cool':
             if ammo_ref > 0:
-                add_step([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [pk_just_ammo], [raw_wpn['f']], f'w_fire_{ammo_ref - 1}')
-            add_step([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_ready_{ammo_ref}')
+                add_step([[wst]] + w_mid + [hp_alive, all_tf, all_ts, cell_not_win] + w_doors + [pk_just_ammo], [raw_wpn['f']], f'w_fire_{ammo_ref - 1}')
+            add_step([[wst]] + w_mid + [all_hp, all_tf, all_ts, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_ready_{ammo_ref}')
             if ammo > 0:
-                add_step([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [all_pk], [raw_wpn['f']], f'w_fire_{ammo - 1}')
-            add_step([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_ready_{ammo}')
+                add_step([[wst]] + w_mid + [hp_alive, all_tf, all_ts, cell_not_win] + w_doors + [all_pk], [raw_wpn['f']], f'w_fire_{ammo - 1}')
+            add_step([[wst]] + w_mid + [all_hp, all_tf, all_ts, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_ready_{ammo}')
 
     # Slots 7..11: E1_t..E5_t
     def gate_door_classes(gate: str) -> tuple[list[str], list[str], list[str]]:
@@ -415,7 +426,7 @@ def build_playable_font(
             d3_c: list[str] = all_d3,
             w_c: list[str] = all_wpn,
         ) -> list[list[str]]:
-            return [[est]] + before_hp + [all_hp, cell_c, h_c, d1_c, d2_c, d3_c, all_pk, w_c] + after_w
+            return [[est]] + before_hp + [all_hp, all_tf, all_ts, cell_c, h_c, d1_c, d2_c, d3_c, all_pk, w_c] + after_w
 
         vis_always: list[str] = []
         vis_by_door: dict[str, list[str]] = {}
@@ -497,16 +508,16 @@ def build_playable_font(
     dmg_combos.append(((), 0))
     heal_groups = [(pk_heal_0, w.pickups[0].heal), (pk_heal_2, w.pickups[2].heal), (all_pk, 0)]
 
-    add_step([['hp_0'], all_cell] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [raw_hp], 'hp_0')
+    add_step([['hp_0'], all_tf, all_ts, all_cell] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [raw_hp], 'hp_0')
     for v in range(1, world_mod.MAX_HP + 1):
         hp_st = f'hp_{v}'
-        add_step([[hp_st], ['c_win']] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [raw_hp], hp_st)
+        add_step([[hp_st], all_tf, all_ts, ['c_win']] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [raw_hp], hp_st)
         for pk_cls, heal_amt in heal_groups:
             for e_sub, dmg in dmg_combos:
                 nv = max(0, min(world_mod.MAX_HP, v + heal_amt) - dmg)
                 e_sub_set = set(e_sub)
                 add_step(
-                    [[hp_st], all_cell] + hp_doors + [
+                    [[hp_st], all_tf, all_ts, all_cell] + hp_doors + [
                         pk_cls,
                         all_wpn,
                         e_atk['e1'] if 'e1' in e_sub_set else all_e1,
@@ -518,6 +529,25 @@ def build_playable_font(
                     [raw_hp],
                     f'hp_{nv}',
                 )
+
+    # Slot 13: TimeFrac_t (35 Hz tics; freezes once Cell_t becomes c_win)
+    # BT (15): [TF_prev, TS_prev, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t, W_t, E1_t..E5_t, HP_t]
+    for tf_prev in all_tf:
+        tf_i = int(tf_prev.split('_')[1])
+        tf_next = f'tf_{(tf_i + 1) % world_mod.TICRATE}'
+        timer_mid = [all_head, all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp]
+        add_step([[tf_prev], all_ts, ['c_win']] + timer_mid, [raw_tf], tf_prev)
+        add_step([[tf_prev], all_ts, cell_not_win] + timer_mid, [raw_tf], tf_next)
+
+    # Slot 14: TimeSec_t (increments when TimeFrac_t wraps to 0 unless Cell_t is c_win)
+    # BT (16): [TF_prev, TS_prev, Cell_t, H_t, D1_t..D3_t, Pk_t, W_t, E1_t..E5_t, HP_t, TF_t]
+    timer_tail = [all_head, all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp]
+    for ts_prev in all_ts:
+        ts_i = int(ts_prev.split('_')[1])
+        ts_next = f'ts_{min(world_mod.MAX_TIME_SECONDS, ts_i + 1)}'
+        add_step([all_tf, [ts_prev], ['c_win']] + timer_tail + [all_tf], [raw_ts], ts_prev)
+        add_step([all_tf, [ts_prev], cell_not_win] + timer_tail + [['tf_0']], [raw_ts], ts_next)
+        add_step([all_tf, [ts_prev], cell_not_win] + timer_tail + [tf_not_0], [raw_ts], ts_prev)
 
     tickstep_lookup = ot.Lookup()
     tickstep_lookup.LookupType = 6
@@ -531,7 +561,7 @@ def build_playable_font(
     hide_lookup = ot.Lookup()
     hide_lookup.LookupType = 6
     hide_lookup.LookupFlag = 0
-    hide_lookup.SubTable = [mk_chain([], all_states, [all_states] * 13, to_blank_all_idx)]
+    hide_lookup.SubTable = [mk_chain([], all_states, [all_states] * 15, to_blank_all_idx)]
     hide_idx = len(lookups)
     lookups.append(hide_lookup)
 
@@ -809,7 +839,38 @@ def build_playable_font(
     resolve_hp_idx = len(lookups)
     lookups.append(resolve_hp_lk)
 
-    # --- 11. RenderViewport (MultipleSubst) ---
+    # --- 11. ResolveTime (ChainContextSubst) ---
+    # On the winning results screen, replace the final TimeSec state glyph with
+    # the matching M:SS zero-advance overlay in the TIME row value slot.
+    # Frame: [pose, D1, D2, D3, Pk, W, E1..E5, HP, TF, TS]
+    all_ov_hp_win = [f'ov_hp_{v}_win' for v in range(1, world_mod.MAX_HP + 1)]
+    time_helper_idx = add_helper(
+        {ts: assets.time_overlays[i] for i, ts in enumerate(all_ts)}
+    )
+    resolve_time_lk = ot.Lookup()
+    resolve_time_lk.LookupType = 6
+    resolve_time_lk.LookupFlag = 0
+    resolve_time_lk.SubTable = [
+        mk_chain(
+            [['pose_win'], all_ov_d['d1'], all_ov_d['d2'], all_ov_d['d3'], all_ov_pk, all_ov_w,
+             all_ov_e['e1'], all_ov_e['e2'], all_ov_e['e3'], all_ov_e['e4'], all_ov_e['e5'],
+             all_ov_hp_win, all_tf],
+            all_ts,
+            [],
+            time_helper_idx,
+        )
+    ]
+    resolve_time_idx = len(lookups)
+    lookups.append(resolve_time_lk)
+
+    # --- 12. BlankTimer (SingleSubst) ---
+    # TimeFrac is never displayed; TimeSec states left after ResolveTime only occur
+    # on non-win screens (DEAD / gameplay), where they must stay zero-advance.
+    blank_timer_map = {s: 'blank' for s in all_tf + all_ts}
+    blank_timer_idx = len(lookups)
+    lookups.append(mk_single(blank_timer_map))
+
+    # --- 13. RenderViewport (MultipleSubst) ---
     render_vp_idx = len(lookups)
     lookups.append(mk_multi({pose: cols for pose, cols in assets.pose_columns.items()}))
 
@@ -825,6 +886,8 @@ def build_playable_font(
         resolve_d_idx,
         resolve_w_idx,
         resolve_hp_idx,
+        resolve_time_idx,
+        blank_timer_idx,
         render_vp_idx,
     ]
 
@@ -897,6 +960,7 @@ def build_playable_font(
         'unique_switch_overlays': len(assets.switch_overlays),
         'unique_pickup_overlays': len(assets.pickup_overlays),
         'unique_enemy_overlays': len(assets.enemy_overlays),
+        'unique_time_overlays': len(assets.time_overlays),
         'colr_base_glyphs': len(colr_sorted),
         'palette_colors': len(render_mod.PALETTE),
         'total_gsub_lookups': len(lookups),

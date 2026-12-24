@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Scott Ratchford. MIT; see LICENSE.
 # Note: Navigation graph, doors, exit switch, enemies, and pickups are derived
 # from DOOM1.WAD (id Software shareware WAD) via wad.py.
-"""E1M1 coupled 13-lane finite-state simulation and WAD-verified nav graph.
+"""E1M1 coupled 15-lane finite-state simulation and WAD-verified nav graph.
 
 Slot order per tick (single left-to-right TickStep ChainContextSubst lookup):
   0. Cell     - walkable E1M1 node (c00..cNN) plus c_win
@@ -17,6 +17,13 @@ Slot order per tick (single left-to-right TickStep ChainContextSubst lookup):
  10. E4       - Imp       thing #63 (3008, -4816), Exit room     (3 HP, 2 dmg)
  11. E5       - Shotgun Guy thing #112 (3072, -4256), Dark room platform (2 HP, 2 dmg)
  12. HP       - player health 0..12 (MAX_HP=12, start 10; 0 = DEAD)
+ 13. TimeFrac - elapsed input-tick counter, fraction of a second 0..34 (35 tics = 1 s)
+ 14. TimeSec  - elapsed seconds 0..292 (formatted M:SS on the results screen)
+
+Timer accounting: each command input is one 35 Hz DOOM tic. The timer starts at
+TimeFrac=1 so that the winning input (which freezes the timer when Cell_t becomes
+c_win) is still counted: after N inputs including the winning one, elapsed seconds
+= (N // TICRATE), or N / 35 displayed as floor seconds.
 
 Ordering guarantees same-tick coupling:
   - Cell/Heading update before Doors, Pickups, Weapon, Enemies, HP.
@@ -24,6 +31,7 @@ Ordering guarantees same-tick coupling:
   - Pickups update before Weapon and HP (ammo/heal apply same tick).
   - Weapon updates before Enemies (pistol hits apply same tick).
   - Enemies update before HP (enemy attacks deal damage same tick).
+  - Cell updates before TimeFrac/TimeSec (win freezes the timer same tick).
 """
 
 from __future__ import annotations
@@ -52,6 +60,11 @@ AMMO_PICKUP_AMOUNT = 8
 
 MAX_HP = 12
 START_HP = 10
+
+TICRATE = 35  # DOOM tics per second
+# CoreText shapes at most 10,240 input characters (^ + 10,239 commands).
+MAX_INPUT_TICKS = 10239
+MAX_TIME_SECONDS = MAX_INPUT_TICKS // TICRATE  # 292 = 4:52
 
 ENEMY_CDS = ('idle', 'wake', 'ch1', 'ch2', 'wind', 'atk', 'rec')
 NEXT_CD = {
@@ -516,6 +529,8 @@ class E1M1World:
         }
 
         self.hp_states = tuple(f'hp_{i}' for i in range(MAX_HP + 1))
+        self.timer_frac_states = tuple(f'tf_{i}' for i in range(TICRATE))
+        self.timer_sec_states = tuple(f'ts_{i}' for i in range(MAX_TIME_SECONDS + 1))
 
         self.initial_state = (
             self.spawn_cell,
@@ -531,6 +546,10 @@ class E1M1World:
             f'e4_{self.enemies[3].max_hp}_idle',
             f'e5_{self.enemies[4].max_hp}_idle',
             f'hp_{START_HP}',
+            # Start fraction at 1 so the input that triggers c_win (and freezes the
+            # timer) is counted; N inputs then yield floor(N / TICRATE) seconds.
+            'tf_1',
+            'ts_0',
         )
 
     def _verify_doors_gate_path(self) -> None:
@@ -562,6 +581,8 @@ class E1M1World:
             self.enemy_states['e4'],
             self.enemy_states['e5'],
             self.hp_states,
+            self.timer_frac_states,
+            self.timer_sec_states,
         ]
 
     # --- Pure transition functions (exact 1:1 mirror of TickStep GSUB rules) ---
@@ -703,10 +724,19 @@ class E1M1World:
         val = max(0, healed - dmg)
         return f'hp_{val}'
 
+    def step_timer(self, cell_t: str, tf_prev: str, ts_prev: str) -> tuple[str, str]:
+        if cell_t == 'c_win':
+            return tf_prev, ts_prev
+        frac = (int(tf_prev.split('_')[1]) + 1) % TICRATE
+        sec = int(ts_prev.split('_')[1])
+        if frac == 0:
+            sec = min(MAX_TIME_SECONDS, sec + 1)
+        return f'tf_{frac}', f'ts_{sec}'
+
     def step(self, state: tuple[str, ...], cmd: str) -> tuple[str, ...]:
         if cmd not in COMMANDS:
             raise ValueError(f'invalid command: {cmd!r}')
-        cell, h, d1, d2, d3, pk, w, e1, e2, e3, e4, e5, hp = state
+        cell, h, d1, d2, d3, pk, w, e1, e2, e3, e4, e5, hp, tf, ts = state
         cell_t = self.step_cell(cell, h, d1, d2, d3, hp, cmd)
         h_t = self.step_heading(h, cell, hp, cmd)
         d1_t = self.step_door('d1', d1, hp, cell_t, h_t, cmd)
@@ -720,7 +750,8 @@ class E1M1World:
         e4_t = self.step_enemy('e4', e4, cell_t, h_t, d1_t, d2_t, d3_t, w_t)
         e5_t = self.step_enemy('e5', e5, cell_t, h_t, d1_t, d2_t, d3_t, w_t)
         hp_t = self.step_hp(hp, cell_t, pk_t, e1_t, e2_t, e3_t, e4_t, e5_t)
-        return (cell_t, h_t, d1_t, d2_t, d3_t, pk_t, w_t, e1_t, e2_t, e3_t, e4_t, e5_t, hp_t)
+        tf_t, ts_t = self.step_timer(cell_t, tf, ts)
+        return (cell_t, h_t, d1_t, d2_t, d3_t, pk_t, w_t, e1_t, e2_t, e3_t, e4_t, e5_t, hp_t, tf_t, ts_t)
 
     def run(self, commands: str, initial: tuple[str, ...] | None = None) -> tuple[str, ...]:
         st = self.initial_state if initial is None else initial

@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Scott Ratchford. MIT; see LICENSE.
 # Note: Compiled E1M1 simulation data derives from DOOM1.WAD (id Software
 # shareware WAD). Do not commit WAD-derived .ttf binaries to the repository.
-"""Compile the E1M1 13-lane coupled FST into standard OpenType GSUB tables."""
+"""Compile the E1M1 15-lane coupled FST into standard OpenType GSUB tables."""
 
 from __future__ import annotations
 
@@ -108,7 +108,7 @@ def build_sim_font(
     output = Path(output)
     w = world if world is not None else world_mod.E1M1World()
 
-    # Lane state lists (13 lanes)
+    # Lane state lists (15 lanes)
     lane_lists = [list(s) for s in w.lane_states()]
     (
         all_cell,
@@ -124,6 +124,8 @@ def build_sim_font(
         all_e4,
         all_e5,
         all_hp,
+        all_tf,
+        all_ts,
     ) = lane_lists
     all_states = [g for lane in lane_lists for g in lane]
     enemy_ids = tuple(e.id for e in w.enemies)
@@ -140,6 +142,8 @@ def build_sim_font(
     raw_wpn = {'f': 'r_wpn_f', 'other': 'r_wpn_o'}
     raw_enemies = {'e1': 'r_e1', 'e2': 'r_e2', 'e3': 'r_e3', 'e4': 'r_e4', 'e5': 'r_e5'}
     raw_hp = 'r_hp'
+    raw_tf = 'r_tf'
+    raw_ts = 'r_ts'
 
     all_raw_cell = list(raw_cell.values())
     all_raw_head = list(raw_head.values())
@@ -155,7 +159,7 @@ def build_sim_font(
         + [raw_pk]
         + all_raw_wpn
         + list(raw_enemies.values())
-        + [raw_hp]
+        + [raw_hp, raw_tf, raw_ts]
     )
 
     glyph_order = (
@@ -226,6 +230,8 @@ def build_sim_font(
             raw_enemies['e4'],
             raw_enemies['e5'],
             raw_hp,
+            raw_tf,
+            raw_ts,
         ]
     dot_raw_slots = expand_map[CMD_GLYPHS['.']]
     expand_map['cmd_ellipsis'] = dot_raw_slots * 3
@@ -248,6 +254,8 @@ def build_sim_font(
         (all_e4, [raw_enemies['e4']]),
         (all_e5, [raw_enemies['e5']]),
         (all_hp, [raw_hp]),
+        (all_tf, [raw_tf]),
+        (all_ts, [raw_ts]),
     ]
     for st_list, raws in lane_raws:
         for st in st_list:
@@ -257,6 +265,7 @@ def build_sim_font(
     # Precomputed glyph classes for additive rule generation
     hp_alive = [h for h in all_hp if h != 'hp_0']
     cell_not_win = [c for c in all_cell if c != 'c_win']
+    tf_not_0 = [s for s in all_tf if s != 'tf_0']
     door_open = {did: sorted(w.door_open_sets[did]) for did in world_mod.DOOR_IDS}
     door_closed_like = {did: sorted(w.door_closed_like[did]) for did in world_mod.DOOR_IDS}
     pk_just_ammo = sorted(w.pickup_just_ammo)
@@ -275,8 +284,8 @@ def build_sim_font(
             _make_chain_format3_subtable(bt, inp, [], helper_idx[target], gid_map)
         )
 
-    # For 13 lanes, EVERY slot's backtrack length is 13:
-    #   [slot_k_{t-1}, slot_{k+1}_{t-1}, ..., slot_12_{t-1}, slot_0_t, ..., slot_{k-1}_t]
+    # For 15 lanes, slot backtracks span the full previous tick plus any
+    # already-updated current-tick slots: [slot_k_{t-1}..slot_14_{t-1}, slot_0_t..slot_{k-1}_t].
 
     # --- Slot 0: Cell_t ---
     # BT (13): [Cell, H, D1, D2, D3, Pk, W, E1, E2, E3, E4, E5, HP]
@@ -289,14 +298,14 @@ def build_sim_font(
     move_cmds = (('w', 0), ('s', 4), ('a', 2), ('d', 6))
     for c in all_cell:
         # Dead freeze
-        add_rule([[c]] + base_bt_cell + [['hp_0']], all_raw_cell, c)
+        add_rule([[c]] + base_bt_cell + [['hp_0'], all_tf, all_ts], all_raw_cell, c)
         if c == 'c_win':
-            add_rule([[c]] + base_bt_cell + [all_hp], all_raw_cell, 'c_win')
+            add_rule([[c]] + base_bt_cell + [all_hp, all_tf, all_ts], all_raw_cell, 'c_win')
             continue
         # Exit switch: u on exit_cell facing exit_facing -> c_win
         if c == w.exit_cell:
             add_rule(
-                [[c], [f'h{w.exit_facing}'], all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp],
+                [[c], [f'h{w.exit_facing}'], all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp, all_tf, all_ts],
                 [raw_cell['u']],
                 'c_win',
             )
@@ -308,29 +317,29 @@ def build_sim_font(
             for cmd, hoff in move_cmds:
                 req_h = (mh - hoff) % 8
                 add_rule(
-                    [[c], [f'h{req_h}'], d1_c, d2_c, d3_c, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp],
+                    [[c], [f'h{req_h}'], d1_c, d2_c, d3_c, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp, all_tf, all_ts],
                     [raw_cell[cmd]],
                     nxt,
                 )
         # Fallback: stay at c
-        add_rule([[c]] + base_bt_cell + [all_hp], all_raw_cell, c)
+        add_rule([[c]] + base_bt_cell + [all_hp, all_tf, all_ts], all_raw_cell, c)
 
     # --- Slot 1: Heading_t ---
     # BT (13): [H, D1, D2, D3, Pk, W, E1, E2, E3, E4, E5, HP, Cell_t]
     mid_head = [all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5]
     for hi, h in enumerate(all_head):
         # Dead freeze (HP_{t-1} == hp_0)
-        add_rule([[h]] + mid_head + [['hp_0'], all_cell], all_raw_head, h)
+        add_rule([[h]] + mid_head + [['hp_0'], all_tf, all_ts, all_cell], all_raw_head, h)
         # Win freeze (Cell_t == c_win — note: if cell_prev was c_win, Cell_t is always c_win too;
         #Wait! What if on the exact tick you press 'u' at exit switch to become c_win? On that tick
         #cmd is 'u', NOT 'q' or 'e', so Heading stays unchanged either way! So checking Cell_t == c_win
         #is 100% identical to checking cell_prev == c_win!)
-        add_rule([[h]] + mid_head + [all_hp, ['c_win']], all_raw_head, h)
+        add_rule([[h]] + mid_head + [all_hp, all_tf, all_ts, ['c_win']], all_raw_head, h)
         # Turn left (q) and right (e)
-        add_rule([[h]] + mid_head + [all_hp, all_cell], [raw_head['q']], f'h{(hi + 1) % 8}')
-        add_rule([[h]] + mid_head + [all_hp, all_cell], [raw_head['e']], f'h{(hi - 1) % 8}')
+        add_rule([[h]] + mid_head + [all_hp, all_tf, all_ts, all_cell], [raw_head['q']], f'h{(hi + 1) % 8}')
+        add_rule([[h]] + mid_head + [all_hp, all_tf, all_ts, all_cell], [raw_head['e']], f'h{(hi - 1) % 8}')
         # Fallback
-        add_rule([[h]] + mid_head + [all_hp, all_cell], all_raw_head, h)
+        add_rule([[h]] + mid_head + [all_hp, all_tf, all_ts, all_cell], all_raw_head, h)
 
     # --- Slots 2, 3, 4: Door1_t, Door2_t, Door3_t ---
     # Slot 2 (D1): BT = [D1, D2, D3, Pk, W, E1, E2, E3, E4, E5, HP, Cell_t, H_t]
@@ -346,7 +355,7 @@ def build_sim_font(
         # Open trigger when pressing u at flanking cell facing the door and alive and not win
         for cid, req_h in sorted(w.door_cells[did].items()):
             add_rule(
-                [door_closed_like[did]] + before_hp + [hp_alive, [cid], [f'h{req_h}']] + after_h,
+                [door_closed_like[did]] + before_hp + [hp_alive, all_tf, all_ts, [cid], [f'h{req_h}']] + after_h,
                 [raw_doors[did]['u']],
                 f'{did}_o1',
             )
@@ -354,7 +363,7 @@ def build_sim_font(
         for d_st in all_door_lists[did]:
             nxt = w.step_door(did, d_st, 'hp_10', w.spawn_cell, 'h2', '.')
             add_rule(
-                [[d_st]] + before_hp + [all_hp, all_cell, all_head] + after_h,
+                [[d_st]] + before_hp + [all_hp, all_tf, all_ts, all_cell, all_head] + after_h,
                 all_raw_doors[did],
                 nxt,
             )
@@ -372,13 +381,13 @@ def build_sim_font(
             if not (mask & (1 << p.bit)):
                 target = f'pk_got{p.bit}_{mask | (1 << p.bit):03b}'
                 add_rule(
-                    [priors_by_mask[mask]] + pk_mid + [hp_alive, [p.cell_id]] + pk_tail,
+                    [priors_by_mask[mask]] + pk_mid + [hp_alive, all_tf, all_ts, [p.cell_id]] + pk_tail,
                     [raw_pk],
                     target,
                 )
     for mask in range(8):
         add_rule(
-            [priors_by_mask[mask]] + pk_mid + [all_hp, all_cell] + pk_tail,
+            [priors_by_mask[mask]] + pk_mid + [all_hp, all_tf, all_ts, all_cell] + pk_tail,
             [raw_pk],
             f'pk_{mask:03b}',
         )
@@ -392,25 +401,25 @@ def build_sim_font(
         ammo = int(ammo_s)
         ammo_ref = min(world_mod.MAX_AMMO, ammo + world_mod.AMMO_PICKUP_AMOUNT)
         # Dead/win freeze: phase and ammo stay unchanged (no fire, no advance, no refill)
-        add_rule([[wst]] + w_mid + [['hp_0'], all_cell] + w_doors + [all_pk], all_raw_wpn, wst)
-        add_rule([[wst]] + w_mid + [all_hp, ['c_win']] + w_doors + [all_pk], all_raw_wpn, wst)
+        add_rule([[wst]] + w_mid + [['hp_0'], all_tf, all_ts, all_cell] + w_doors + [all_pk], all_raw_wpn, wst)
+        add_rule([[wst]] + w_mid + [all_hp, all_tf, all_ts, ['c_win']] + w_doors + [all_pk], all_raw_wpn, wst)
         if phase == 'ready':
             if ammo_ref > 0:
-                add_rule([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [pk_just_ammo], [raw_wpn['f']], f'w_fire_{ammo_ref - 1}')
-            add_rule([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_ready_{ammo_ref}')
+                add_rule([[wst]] + w_mid + [hp_alive, all_tf, all_ts, cell_not_win] + w_doors + [pk_just_ammo], [raw_wpn['f']], f'w_fire_{ammo_ref - 1}')
+            add_rule([[wst]] + w_mid + [all_hp, all_tf, all_ts, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_ready_{ammo_ref}')
             if ammo > 0:
-                add_rule([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [all_pk], [raw_wpn['f']], f'w_fire_{ammo - 1}')
-            add_rule([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_ready_{ammo}')
+                add_rule([[wst]] + w_mid + [hp_alive, all_tf, all_ts, cell_not_win] + w_doors + [all_pk], [raw_wpn['f']], f'w_fire_{ammo - 1}')
+            add_rule([[wst]] + w_mid + [all_hp, all_tf, all_ts, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_ready_{ammo}')
         elif phase == 'fire':
-            add_rule([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_cool_{ammo_ref}')
-            add_rule([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_cool_{ammo}')
+            add_rule([[wst]] + w_mid + [all_hp, all_tf, all_ts, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_cool_{ammo_ref}')
+            add_rule([[wst]] + w_mid + [all_hp, all_tf, all_ts, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_cool_{ammo}')
         elif phase == 'cool':
             if ammo_ref > 0:
-                add_rule([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [pk_just_ammo], [raw_wpn['f']], f'w_fire_{ammo_ref - 1}')
-            add_rule([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_ready_{ammo_ref}')
+                add_rule([[wst]] + w_mid + [hp_alive, all_tf, all_ts, cell_not_win] + w_doors + [pk_just_ammo], [raw_wpn['f']], f'w_fire_{ammo_ref - 1}')
+            add_rule([[wst]] + w_mid + [all_hp, all_tf, all_ts, all_cell] + w_doors + [pk_just_ammo], all_raw_wpn, f'w_ready_{ammo_ref}')
             if ammo > 0:
-                add_rule([[wst]] + w_mid + [hp_alive, cell_not_win] + w_doors + [all_pk], [raw_wpn['f']], f'w_fire_{ammo - 1}')
-            add_rule([[wst]] + w_mid + [all_hp, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_ready_{ammo}')
+                add_rule([[wst]] + w_mid + [hp_alive, all_tf, all_ts, cell_not_win] + w_doors + [all_pk], [raw_wpn['f']], f'w_fire_{ammo - 1}')
+            add_rule([[wst]] + w_mid + [all_hp, all_tf, all_ts, all_cell] + w_doors + [all_pk], all_raw_wpn, f'w_ready_{ammo}')
 
     # --- Slots 7..11: E1_t..E5_t ---
     # E1: [E1, E2, E3, E4, E5, HP, Cell_t, H_t, D1_t, D2_t, D3_t, Pk_t, W_t]
@@ -438,7 +447,7 @@ def build_sim_font(
             d3_c: list[str] = all_d3,
             w_c: list[str] = all_wpn,
         ) -> list[list[str]]:
-            return [[est]] + before_hp + [all_hp, cell_c, h_c, d1_c, d2_c, d3_c, all_pk, w_c] + after_w
+            return [[est]] + before_hp + [all_hp, all_tf, all_ts, cell_c, h_c, d1_c, d2_c, d3_c, all_pk, w_c] + after_w
 
         # Group LOS cells and aim (cell, heading) sets by gate
         vis_always: list[str] = []
@@ -532,17 +541,17 @@ def build_sim_font(
         (all_pk, 0),
     ]
 
-    add_rule([['hp_0'], all_cell] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [raw_hp], 'hp_0')
+    add_rule([['hp_0'], all_tf, all_ts, all_cell] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [raw_hp], 'hp_0')
     for v in range(1, world_mod.MAX_HP + 1):
         hp_st = f'hp_{v}'
         # Win freeze
-        add_rule([[hp_st], ['c_win']] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [raw_hp], hp_st)
+        add_rule([[hp_st], all_tf, all_ts, ['c_win']] + hp_doors + [all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5], [raw_hp], hp_st)
         for pk_cls, heal_amt in heal_groups:
             for e_sub, dmg in dmg_combos:
                 nv = max(0, min(world_mod.MAX_HP, v + heal_amt) - dmg)
                 e_sub_set = set(e_sub)
                 add_rule(
-                    [[hp_st], all_cell] + hp_doors + [
+                    [[hp_st], all_tf, all_ts, all_cell] + hp_doors + [
                         pk_cls,
                         all_wpn,
                         e_atk['e1'] if 'e1' in e_sub_set else all_e1,
@@ -554,6 +563,23 @@ def build_sim_font(
                     [raw_hp],
                     f'hp_{nv}',
                 )
+
+    # Slot 13: TimeFrac_t
+    for tf_prev in all_tf:
+        tf_i = int(tf_prev.split('_')[1])
+        tf_next = f'tf_{(tf_i + 1) % world_mod.TICRATE}'
+        timer_mid = [all_head, all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp]
+        add_rule([[tf_prev], all_ts, ['c_win']] + timer_mid, [raw_tf], tf_prev)
+        add_rule([[tf_prev], all_ts, cell_not_win] + timer_mid, [raw_tf], tf_next)
+
+    # Slot 14: TimeSec_t
+    timer_tail = [all_head, all_d1, all_d2, all_d3, all_pk, all_wpn, all_e1, all_e2, all_e3, all_e4, all_e5, all_hp]
+    for ts_prev in all_ts:
+        ts_i = int(ts_prev.split('_')[1])
+        ts_next = f'ts_{min(world_mod.MAX_TIME_SECONDS, ts_i + 1)}'
+        add_rule([all_tf, [ts_prev], ['c_win']] + timer_tail + [all_tf], [raw_ts], ts_prev)
+        add_rule([all_tf, [ts_prev], cell_not_win] + timer_tail + [['tf_0']], [raw_ts], ts_next)
+        add_rule([all_tf, [ts_prev], cell_not_win] + timer_tail + [tf_not_0], [raw_ts], ts_prev)
 
     tickstep_lookup = ot.Lookup()
     tickstep_lookup.LookupType = 6
@@ -567,13 +593,13 @@ def build_sim_font(
         to_blank_idx = len(lookups)
         lookups.append(_make_single_subst_lookup({g: 'blank' for g in all_states}, gid_map))
         hide_sub = _make_chain_format3_subtable(
-            [], all_states, [all_states] * 13, to_blank_idx, gid_map
+            [], all_states, [all_states] * 15, to_blank_idx, gid_map
         )
     elif hide_mode == 'delete':
         to_empty_idx = len(lookups)
         lookups.append(_make_multiple_subst_lookup({g: [] for g in all_states}))
         hide_sub = _make_chain_format3_subtable(
-            [], all_states, [all_states] * 13, to_empty_idx, gid_map
+            [], all_states, [all_states] * 15, to_empty_idx, gid_map
         )
     else:
         raise ValueError(f'unknown hide_mode: {hide_mode}')
@@ -649,7 +675,7 @@ def build_sim_font(
         'gsub_bytes': gsub_bytes,
         'total_glyphs': len(glyph_order),
         'state_glyphs': len(all_states),
-        'lanes': 13,
+        'lanes': 15,
         'lane_sizes': [len(lane) for lane in lane_lists],
         'cells': len(w.cells),
         'edges_directed': len(w.edges),

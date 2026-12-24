@@ -454,13 +454,16 @@ def main() -> None:
             if lbl == 'win':
                 hb_names = [glyph_order[i] for i in hb_ids]
                 ct_names = [glyph_order[i] for i in sh['ids']]
-                assert hb_names[-8] == 'ov_win_stats_i2_k5', (
-                    f'HarfBuzz win Pk slot = {hb_names[-8]!r}, expected ov_win_stats_i2_k5'
+                assert hb_names[-10] == 'ov_win_stats_i2_k5', (
+                    f'HarfBuzz win Pk slot = {hb_names[-10]!r}, expected ov_win_stats_i2_k5'
                 )
-                assert ct_names[-8] == 'ov_win_stats_i2_k5', (
-                    f'CoreText win Pk slot = {ct_names[-8]!r}, expected ov_win_stats_i2_k5'
+                assert ct_names[-10] == 'ov_win_stats_i2_k5', (
+                    f'CoreText win Pk slot = {ct_names[-10]!r}, expected ov_win_stats_i2_k5'
                 )
-                print('  PASS: win emits ov_win_stats_i2_k5 in both HarfBuzz and CoreText (Pk slot).')
+                assert hb_names[-1] == 'ov_time_2' and ct_names[-1] == 'ov_time_2', (
+                    f'win TIME slot = {hb_names[-1]!r}/{ct_names[-1]!r}, expected ov_time_2'
+                )
+                print('  PASS: win emits ov_win_stats_i2_k5 + ov_time_2 in both HarfBuzz and CoreText.')
             print(
                 f'  {lbl:14s}: glyphs={len(hb_ids):4d}  adv={sum(hb_advs):6.1f}  '
                 f'colr_layers={sum(hb_layers):4d}  HB={hb_ms:5.2f}ms  CT={sh["ms"]:5.2f}ms  MATCH'

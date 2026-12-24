@@ -50,23 +50,24 @@ Extracted directly from `DOOM1.WAD` via `wad.py` and verified inside E1M1 floor 
 
 Compiled under OpenType feature `liga` (enabled by default in macOS TextEdit 1.21 / AppKit `NSTextView` and LibreOffice Writer 24.2.7.2):
 
-1. **`Expand`** (`MultipleSubst`): expands `^` and each command character into **13 simulation lane slots** per tick: `(Cell, Heading, Door1, Door2, Door3, Pickups, Weapon, E1, E2, E3, E4, E5, HP)`.
-2. **`TickStep`** (single `ChainContextSubst` Format 3 lookup, 3,243 subtables): scans left-to-right across all ticks, reading prior-tick and already-updated current-tick slots so doors block LOS/shots, pickups heal/refill ammo, pistol hits apply, and enemy attacks damage HP on the same tick.
-3. **`HideNonFinal`** (`ChainContextSubst`): replaces every non-final tick's 13 state glyphs with zero-advance `blank` (avoiding CoreText's `<GID:65535>` sentinel emitted by `NULL` deletion).
+1. **`Expand`** (`MultipleSubst`): expands `^` and each command character into **15 simulation lane slots** per tick: `(Cell, Heading, Door1, Door2, Door3, Pickups, Weapon, E1, E2, E3, E4, E5, HP, TimeFrac, TimeSec)`. Each command input counts as one DOOM 35 Hz tic; the winning input is counted and the timer freezes on `c_win`.
+2. **`TickStep`** (single `ChainContextSubst` Format 3 lookup, 4,192 subtables): scans left-to-right across all ticks, reading prior-tick and already-updated current-tick slots so doors block LOS/shots, pickups heal/refill ammo, pistol hits apply, and enemy attacks damage HP on the same tick.
+3. **`HideNonFinal`** (`ChainContextSubst`): replaces every non-final tick's 15 state glyphs with zero-advance `blank` (avoiding CoreText's `<GID:65535>` sentinel emitted by `NULL` deletion).
 4. **`CombinePose`** (`LigatureSubst`): combines `Cell + Heading` into one of 713 poses (`89 × 8 = 712` plus `pose_win`).
 5. **`ResolveWinStats` / `ResolvePickups` / `ResolveEnemies` / `ResolveDoors`** (`ChainContextSubst`, door-aware): replace remaining state slots with zero-advance (`advanceWidth = 0`) overlay glyphs. `ResolveWinStats` provides 24 results-screen overlays (4 item counts × 6 kill counts); `ResolveEnemies` draws Zombieman, Imp, and Shotgun Guy sprites projected per pose; `ResolveDoors` draws closed/half-open door panels and the exit switch panel (`SW1STRTN` on linedef 330) on the views that face it, and `ResolvePickups` draws pickups quantized to left/center/right × near/mid/far bins.
 6. **`ResolveWeapon`** (`SingleSubst`) & **`ResolveHP`** (`ChainContextSubst`): overlay the HUD numeric ammo readout (`0..15`), HUD numeric health readout, foreground pistol (`ready` / `fire` muzzle flash / `cool`), and status banners (`DEAD` red tint on `hp_0`, results screen on `pose_win`).
-7. **`RenderViewport`** (`MultipleSubst`): expands each pose into **32 deduplicated raycast column glyphs** (`32` font units wide each, total line advance **1,024.0** font units, viewport `y ∈ [128, 640]`, HUD bar `y ∈ [0, 128]`, `UPM = 1024`).
+7. **`ResolveTime`** (`ChainContextSubst`) & **`BlankTimer`** (`SingleSubst`): on `pose_win`, replace the final `TimeSec` state with the matching zero-advance `M:SS` TIME overlay (`ov_time_{sec}`, `sec = floor(inputs / 35)`); outside the win screen, `BlankTimer` hides both timer lanes. The displayed value is computed from command inputs, never a fixed value.
+8. **`RenderViewport`** (`MultipleSubst`): expands each pose into **32 deduplicated raycast column glyphs** (`32` font units wide each, total line advance **1,024.0** font units, viewport `y ∈ [128, 640]`, HUD bar `y ∈ [0, 128]`, `UPM = 1024`).
 
 Color output uses a 28-color `COLRv0`/`CPAL` palette (26 opaque + 2 translucent status tints). All column and overlay glyphs carry monochrome fallback outlines in `glyf`; full-viewport status tint rectangles are excluded from `glyf` so monochrome renderers do not turn `DEAD`/`WIN` screens into solid black boxes.
 
 ## Files
 
 - `wad.py`: Reads `DOOM1.WAD` geometry, sectors, linedefs, doors, things, and exit switch.
-- `world.py`: Builds the WAD-verified 89-cell navigation graph, LOS tables, and pure-Python 13-lane reference simulation.
+- `world.py`: Builds the WAD-verified 89-cell navigation graph, LOS tables, and pure-Python 15-lane reference simulation.
 - `sim_build.py`: Standalone simulation-only GSUB compiler (no renderer).
 - `render.py`: Sector-aware 32-column raycaster, sprite/door/exit-switch/HUD overlays (including Shotgun Guy art and the 24-combo results screen), `COLRv0` layers, and monochrome fallback outlines.
-- `build.py`: Complete deterministic compiler combining the 13-lane simulation and `COLRv0` renderer.
+- `build.py`: Complete deterministic compiler combining the 15-lane simulation and `COLRv0` renderer.
 - `test_sim.py`: Simulation correctness across start-to-exit playthrough, edge cases, fuzzing, HarfBuzz/CoreText parity, and scaling.
 - `test_font.py`: Deterministic build SHA-256 check, table/fallback checks, 22-milestone + 78-prefix HarfBuzz vs CoreText parity, offscreen CoreText bitmap diffs (including Shotgun Guy and exit switch), and shaping benchmarks.
 - `editor_test.swift`: Offscreen unmodified AppKit `NSTextView` harness (process-scoped `CTFontManagerRegisterFontsForURL(..., .process, ...)`, no `~/Library/Fonts`, no GUI windows, no `NSPasteboard.general`).
@@ -97,23 +98,23 @@ From `e1m1_font/test_font.py` on Apple Silicon macOS:
 
 | Metric | Value |
 | --- | --- |
-| Build time | `2.629 s` |
-| Font size (deterministic) | `2,394,568` bytes (SHA-256 prefix `398bc7263c1d95a6`) |
-| `GSUB` table size | `299,402` bytes |
-| `COLR` table size | `273,822` bytes (`7,084` base glyphs, `28` palette colors) |
-| Total glyphs | `19,378` (`713` poses, `6,150` unique columns) |
-| Overlays | `224` door, `9` switch, `27` pickup, `530` enemy |
-| Total `GSUB` lookups (incl. helpers) | `1,236` |
-| Rules | `3,243` `TickStep`, `24` pickup, `555` enemy, `246` door, `73` HP |
+| Build time | `4.761 s` |
+| Font size (deterministic) | `2,562,772` bytes (SHA-256 prefix `8e9587d815cb0c80`) |
+| `GSUB` table size | `390,206` bytes |
+| `COLR` table size | `284,956` bytes (`7,377` base glyphs, `28` palette colors) |
+| Total glyphs | `20,045` (`713` poses, `6,150` unique columns) |
+| Overlays | `224` door, `9` switch, `27` pickup, `530` enemy, `293` TIME |
+| Total `GSUB` lookups (incl. helpers) | `1,567` |
+| Rules | `4,192` `TickStep`, `24` pickup, `555` enemy, `246` door, `73` HP |
 
 Shaping latency (median of 5 runs):
 
 | Sequence | Output Glyphs | HarfBuzz | CoreText |
 | --- | ---: | ---: | ---: |
-| 77 ticks (full playthrough) | `1,044` | `4.05 ms` | `9.30 ms` |
-| 500 ticks | `6,543` | `17.69 ms` | `45.74 ms` |
-| 1,000 ticks | `13,043` | `33.66 ms` | `88.69 ms` |
-| 2,000 ticks | `26,043` | `65.49 ms` | `174.12 ms` |
+| 77 ticks (full playthrough) | `1,200` | `5.62 ms` | `12.73 ms` |
+| 500 ticks | `7,545` | `25.36 ms` | `64.85 ms` |
+| 1,000 ticks | `15,045` | `48.67 ms` | `127.47 ms` |
+| 2,000 ticks | `30,045` | `94.62 ms` | `270.50 ms` |
 
 ## Editor Verification Results
 
@@ -126,7 +127,7 @@ From `e1m1_font/test_editors.py` (unmodified offscreen AppKit `NSTextView` at `5
   - Full clear (`selectAll` + `delete`) + fresh retype of `t=77` (`win`)
   - Atomic bulk insert (`insertText`) of the full 77-tick playthrough (no system pasteboard touched)
   - Generated starter `.rtf` (`378` bytes, `FOOME1M1-Regular`, `512 pt`, text `^`) reloaded into `NSTextView` matches typed `spawn`
-- **Cross-engine parity:** HarfBuzz and CoreText produced identical glyph IDs, total advance (`1024.0`), `NSLayoutManager` glyph counts, and `COLRv0` layer counts (`284..303` total layers per frame) across all milestones, `win` (`1,044` glyphs), and `death_hp0` (`966` glyphs).
+- **Cross-engine parity:** HarfBuzz and CoreText produced identical glyph IDs, total advance (`1024.0`), `NSLayoutManager` glyph counts, and `COLRv0` layer counts (`284..311` total layers per frame) across all milestones, `win` (`1,200` glyphs, including `ov_time_2`), and `death_hp0` (`1,110` glyphs).
 - **Starter `.fodt`:** Generated valid OpenDocument flat XML (`2,846` bytes, `FOOM E1M1`, `512 pt`, text `^`) matching LibreOffice Writer's schema.
 
 ## Scope & Limitations
